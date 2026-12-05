@@ -4551,7 +4551,7 @@
   }
   // ===== Edição por "Item 1, Item 2..." (cada compra/bobina do mesmo material) =====
   let edLotes=[],edLoteAtivo=0;
-  function chipsLotes(arr,ativo,fn){return '<div style="font-size:12px;color:var(--text-muted);margin-bottom:6px">Compras deste item — toque para editar cada uma</div><div style="display:flex;gap:6px;flex-wrap:wrap">'+arr.map((l,i)=>`<button type="button" class="btn-secondary" style="padding:6px 10px;font-size:12px;line-height:1.3;${i===ativo?'border-color:var(--primary);background:rgba(59,130,246,.15);color:var(--primary);font-weight:600;':''}" onclick="${fn}(${i})">Item ${i+1}<br><span style="font-size:10px;font-weight:400">${dataVan(l.data)}</span></button>`).join('')+'</div>';}
+  function chipsLotes(arr,ativo,fn){return '<div style="font-size:12px;color:var(--text-muted);margin-bottom:6px">Compras deste item — toque para editar cada uma</div><div style="display:flex;gap:6px;flex-wrap:wrap">'+arr.map((l,i)=>`<button type="button" class="btn-secondary" style="padding:6px 10px;font-size:12px;line-height:1.3;${i===ativo?'border-color:var(--primary);background:rgba(59,130,246,.15);color:var(--primary);font-weight:600;':''}" onclick="${fn}(${i})">Compra ${i+1}<br><span style="font-size:10px;font-weight:400">${dataVan(l.data)}</span></button>`).join('')+'</div>';}
   function ultimaCompraMat(m){return (Array.isArray(m.bobinas)?m.bobinas:[]).reduce((mx,b)=>(b.data&&b.data>mx?b.data:mx),'');}
   function lerLoteForm(){
     const g=x=>document.getElementById(x),l=edLotes[edLoteAtivo];if(!l)return;
@@ -4609,10 +4609,10 @@
   // ===== Edição de Insumos e Ferramentas/Equipamentos (com Item 1, Item 2... por compra) =====
   document.body.insertAdjacentHTML('beforeend',`<div class="modal-overlay" id="modalEditarItemEst"><div class="modal-box"><div class="modal-header"><span id="eiTitulo">Editar item</span><span style="cursor:pointer;color:var(--text-muted)" onclick="fecharEdicaoItem()">✕</span></div>
    <div class="form-group"><label>Nome do item</label><input id="eiNome" maxlength="80"></div>
-   <div class="form-group" id="eiGTipo"><label>Tipo de produto</label><select id="eiTipo"><option value="">Não classificado</option><option value="embalagem">Embalagem</option><option value="acessorio">Acessório / Componente</option><option value="outros">Outros insumos</option></select><small style="color:var(--text-muted)">Essa classificação também alimenta as opções de embalagens e acessórios da calculadora de preços. Itens antigos sem classificação permanecem como “Não classificado” até você escolher uma opção.</small></div>
-   <div class="form-row"><div class="form-group"><label>Estoque atual</label><input id="eiQtd" type="number" min="0" step="any"></div><div class="form-group" id="eiGUn"><label>Unidade</label><input id="eiUn" maxlength="10"></div><div class="form-group" id="eiGMin"><label>Estoque mínimo</label><input id="eiMin" type="number" min="0" step="any"></div><div class="form-group" id="eiGVida"><label>Vida útil (meses)</label><input id="eiVida" type="number" min="0"></div></div>
+   <div class="form-group" id="eiGTipo"><label>Tipo de produto</label><select id="eiTipo"><option value="outros">Outros insumos</option><option value="embalagem">Embalagem</option><option value="acessorio">Acessório / Componente</option></select><small style="color:var(--text-muted)">Essa classificação também alimenta as opções de embalagens e acessórios da calculadora de preços. Itens antigos sem classificação permanecem como “Não classificado” até você escolher uma opção.</small></div>
+   <div class="form-row"><div class="form-group"><label>Saldo disponível em estoque</label><input id="eiQtd" type="number" min="0" step="any"></div><div class="form-group" id="eiGVida"><label>Vida útil (meses)</label><input id="eiVida" type="number" min="0"></div></div>
    <div id="eiLotesBox" style="border-top:1px solid var(--border);margin-top:10px;padding-top:12px"><div id="eiChips"></div>
-    <div class="form-row" style="margin-top:10px"><div class="form-group"><label>Quantidade comprada</label><input id="eiLoteQtd" type="number" min="0" step="any"></div><div class="form-group"><label>Valor pago (R$)</label><input id="eiLoteValor" type="number" min="0" step="0.01"></div></div>
+    <div class="form-row" style="margin-top:10px"><div class="form-group"><label>Unidades recebidas</label><input id="eiLoteQtd" type="number" min="0" step="any"></div><div class="form-group"><label>Valor pago (R$)</label><input id="eiLoteValor" type="number" min="0" step="0.01"></div></div>
     <div class="form-row"><div class="form-group"><label>Data da compra</label><input id="eiLoteData" type="date"></div><div class="form-group"><label>Fornecedor</label><input id="eiLoteForn" maxlength="80"></div></div>
     <small id="eiResumo" style="display:block;color:var(--text-muted)"></small></div>
    <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:16px"><button class="btn-secondary" onclick="fecharEdicaoItem()">Cancelar</button><button class="btn-primary" onclick="salvarEdicaoItem()">Salvar alterações</button></div></div></div>`);
@@ -4632,9 +4632,9 @@
     const g=x=>document.getElementById(x);eiCtx={cat,id:it.id};const ins=cat==='ins';
     g('eiTitulo').textContent='Editar '+(ins?'insumo':'ferramenta / equipamento');
     g('eiNome').value=it.nome||'';g('eiQtd').value=it.qtd??0;eiQtd0=Number(it.qtd)||0;
-    g('eiGTipo').style.display=ins?'block':'none';g('eiGUn').style.display=ins?'block':'none';g('eiGMin').style.display=ins?'block':'none';g('eiGVida').style.display=ins?'none':'block';
+    g('eiGTipo').style.display=ins?'block':'none';g('eiGVida').style.display=ins?'none':'block';
     g('eiTipo').value=ins?(it.tipoProduto||''):'';
-    g('eiUn').value=it.un||'un';g('eiMin').value=it.min||0;g('eiVida').value=it.vida||'';
+    g('eiVida').value=it.vida||'';
     eiLotes=lotesDoItem(cat,it).map(c=>({ref:c,qtd:+c.qtd||0,valor:+c.valor||0,data:c.data||'',fornecedor:c.fornecedor||'',q0:+c.qtd||0,v0:+c.valor||0}));
     if(!eiLotes.length){const q=Number(it.qtdComprada)||Number(it.qtd)||0,v=Number(it.valorTotal)||0;eiLotes=[{ref:null,qtd:q,valor:v,data:it.data||'',fornecedor:'',q0:q,v0:v}];}
     eiAtivo=eiLotes.length-1;eiMostrarLote();
@@ -4656,7 +4656,7 @@
     it.qtdComprada=+Math.max(0,(Number(it.qtdComprada)||0)+dq).toFixed(4);
     it.valorTotal=+Math.max(0,(Number(it.valorTotal)||0)+dv).toFixed(2);
     it.nome=nome;
-    if(ins){it.tipoProduto=g('eiTipo').value||'';it.un=g('eiUn').value.trim()||'un';it.min=Number(g('eiMin').value)||0;}else{it.vida=Number(g('eiVida').value)||0;}
+    if(ins){it.tipoProduto=g('eiTipo').value||'outros';it.un='un';}else{it.vida=Number(g('eiVida').value)||0;}
     const datas=eiLotes.map(l=>l.data).filter(Boolean).sort();if(datas.length)it.data=datas[datas.length-1];
     eiLotes.forEach(l=>{
       if(l.ref){Object.assign(l.ref,{item:nome,itemId:it.id,qtd:l.qtd,valor:l.valor,data:l.data,fornecedor:l.fornecedor});}
