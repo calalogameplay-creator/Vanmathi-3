@@ -1363,6 +1363,8 @@
     if (Array.isArray(pacote.despesas)) listaDespesas = pacote.despesas;
     if (pacote.dadosEmpresa && typeof pacote.dadosEmpresa === 'object') dadosEmpresa = {...dadosEmpresa, ...pacote.dadosEmpresa};
     listaVendas.forEach(v=>{if(!v.parcelamento){v.parcelamento=criarParcelamentoVan(v.total,1,v.data);if(v.pagamentoStatus==='Recebido'){v.recebimentos=[{id:'pg_migrado_'+v.id,valor:Number(v.total)||0,data:v.data||new Date().toISOString(),origem:'migração',usuario:''}];v.parcelamento.parcelas[0].pago=Number(v.total)||0;v.parcelamento.parcelas[0].status='Pago';v.parcelamento.parcelas[0].pagoEm=v.data||null;}}if(!Array.isArray(v.recebimentos))v.recebimentos=[];atualizarResumoFinanceiroVenda(v);});
+    // Corrige registros antigos de itens avulsos que tenham sido gravados como vendas independentes.
+    corrigirItensAvulsosOrfaosVan();
     // Recalcula campos derivados das vendas sempre que chega um pacote novo do Firestore.
     // Isso cobre alterações feitas neste dispositivo e em outros dispositivos conectados.
     sincronizarVendasComProdutos();
@@ -4948,11 +4950,54 @@
     }).join('');
     area.innerHTML=`<div class="clientes-tabela-wrap-van"><table class="clientes-tabela-van"><thead><tr><th>Cliente</th><th>Telefone</th><th>Valor total do pedido</th><th>Valor pago</th><th>Valor pendente</th><th>Data da quitação</th></tr></thead><tbody>${linhas}</tbody></table></div>`;
   }
-  function vendasDoClienteFinanceiroVan(clienteId){
-    const c=listaClientes.find(x=>String(x.id)===String(clienteId));if(!c)return [];
-    const nome=normalizarNomeClienteVendaVan(c.nome||'');
-    return listaVendas.filter(v=>String(v.clienteId||'')===String(clienteId)||(!v.clienteId&&normalizarNomeClienteVendaVan(v.clienteNome||'')===nome));
+  function vendaVeioDeOrcamentoAprovadoVan(v){
+    if(!v||v.origemOrcamento!==true||!v.origemOrcamentoId)return false;
+    const o=listaOrcamentos.find(x=>String(x.id)===String(v.origemOrcamentoId));
+    return !!(o&&o.aprovado===true);
   }
+  function vendasDoClienteFinanceiroVan(clienteId){
+    if(!listaClientes.some(x=>String(x.id)===String(clienteId)))return [];
+    // O perfil do cliente recebe somente vendas efetivamente originadas de orçamento aprovado.
+    // Produtos cadastrados ou vendas avulsas da Gestão de Vendas não entram automaticamente no cliente.
+    return listaVendas.filter(v=>String(v.clienteId||'')===String(clienteId)&&vendaVeioDeOrcamentoAprovadoVan(v));
+  }
+  function corrigirItensAvulsosOrfaosVan(){
+    if(!Array.isArray(listaOrcamentos)||!Array.isArray(listaVendas))return false;
+    let alterou=false;
+    listaOrcamentos.filter(o=>o&&o.aprovado===true&&Array.isArray(o.itens)&&o.itens.length).forEach(o=>{
+      const principais=o.itens.filter(i=>i.produtoId||i.vendaId);
+      if(!principais.length)return; // Orçamento composto apenas por itens sem produto cadastrado: não presumir exclusão.
+      const extras=o.itens.filter(i=>!(i.produtoId||i.vendaId)).map(i=>({descricao:String(i.descricao||'Item adicional'),qtd:Math.max(1,Number(i.qtd)||1),preco:moedaNumeroVan(i.preco),total:moedaNumeroVan(Number(i.total)||((Number(i.qtd)||1)*(Number(i.preco)||0))),cores:String(i.cores||''),frete:moedaNumeroVan(i.frete||0)}));
+      const ids=Array.isArray(o.vendaIdsGeradas)?o.vendaIdsGeradas.map(String):[];
+      const vendasOrc=listaVendas.filter(v=>String(v.origemOrcamentoId||'')===String(o.id));
+      const principal=vendasOrc.find(v=>v.produtoId||principais.some(i=>i.vendaId&&String(i.vendaId)===String(v.id)))||ids.map(id=>listaVendas.find(v=>String(v.id)===id)).find(v=>v&&v.loja!=='Item do orçamento');
+      if(!principal)return;
+      const itemBase=principais.find(i=>(principal.produtoId&&String(i.produtoId)===String(principal.produtoId))||(i.vendaId&&String(i.vendaId)===String(principal.id)))||principais[0];
+      const somaItens=moedaNumeroVan(o.itens.reduce((a,i)=>a+(Number(i.total)||((Number(i.qtd)||1)*(Number(i.preco)||0))),0));
+      const ajuste=moedaNumeroVan((Number(o.total)||somaItens)-somaItens);
+      const totalBase=moedaNumeroVan(Number(itemBase.total)||((Number(itemBase.qtd)||1)*(Number(itemBase.preco)||0)));
+      const totalExtras=moedaNumeroVan(extras.reduce((a,x)=>a+Number(x.total||0),0));
+      const novoTotal=moedaNumeroVan(totalBase+totalExtras+ajuste);
+      const totalAnterior=Number(principal.total)||0;
+      const adicionaisAnteriores=JSON.stringify(principal.itensAdicionais||[]);
+      principal.itensAdicionais=extras;
+      principal.total=novoTotal;
+      principal.valorProdutoUnidade=Number(itemBase.preco)||totalBase/Math.max(1,Number(itemBase.qtd)||1);
+      if(Math.abs(totalAnterior-novoTotal)>0.005){
+        const ok=recalcularPlanoVendaAposAlteracaoTotalVan(principal);
+        if(ok===false){principal.total=totalAnterior;return;}
+      }
+      atualizarResumoFinanceiroVenda(principal);sincronizarRecibosDaVenda(principal);
+      // Remove somente os registros antigos inequivocamente criados para adicional avulso.
+      const orfaos=vendasOrc.filter(v=>v.id!==principal.id&&!v.produtoId&&v.loja==='Item do orçamento');
+      if(orfaos.length){const set=new Set(orfaos.map(v=>String(v.id)));listaVendas=listaVendas.filter(v=>!set.has(String(v.id)));o.vendaIdsGeradas=ids.filter(id=>!set.has(String(id)));alterou=true;}
+      if(Math.abs(totalAnterior-novoTotal)>0.005||adicionaisAnteriores!==JSON.stringify(extras))alterou=true;
+    });
+    if(alterou){salvarTudoLocal(true);salvarPacoteComercialVanSemDisparar();}
+    return alterou;
+  }
+  // Executa também sobre os dados locais para limpar registros indevidos sem depender de novo login.
+  corrigirItensAvulsosOrfaosVan();
   function configurarParcelasVendaClienteVan(vendaId){
     if(!podeGerirFinanceiroVan())return;
     const v=obterVendaFinanceira(vendaId);if(!v)return;
