@@ -4061,6 +4061,11 @@
     const recibo={id:'rec_'+Date.now()+'_'+Math.random().toString(36).slice(2,7),sequencia:seq,numero:String(seq).padStart(4,'0'),data:dataEmissao,clienteId:cliente.id,cliente:{nome:cliente.nome,telefone:cliente.telefone||'',email:cliente.email||'',documento:cliente.documento||'',endereco:cliente.endereco||''},itens:itensRascunhoRecibo.map(i=>({...i,descricao:String(i.descricao).trim(),material:String(i.material||'').trim(),detalhes:'',qtd:Number(i.qtd),preco:Number(i.preco),total:Number(i.qtd)*Number(i.preco)})),subtotal:t.subtotal,desconto:t.desconto,total:t.total,recebido,pendente,formaPagamento:forma,parcelamento:n>0?{quantidade:n,valorParcela:vl,parcelas}:null,observacao:obs,baixas:parcelas.filter(p=>p.pago>0).map(p=>({valor:p.pago,data:p.pagoEm,parcelaNumero:p.numero,usuario:vanmathiUsuario?.uid||''})),situacao:pendente<=0.005?'Pago':recebido>0?'Parcial':'Pendente',criadoEm:new Date().toISOString(),criadoPor:vanmathiUsuario?.uid||''};
     listaRecibos.push(recibo);salvarPacoteComercialVan();cancelarRecibo();renderizarRecibos();renderizarClientes();mostrarRecibo(recibo.id);mostrarToast('Recibo '+recibo.numero+' emitido com sucesso.');
   }
+  function fecharVisualizadorRecibo(){
+    const el=document.getElementById('visualizadorRecibo');
+    if(el)el.style.display='none';
+    reciboVisualizadoId=null;
+  }
   function excluirRecibo(id){
     if(!podeGerirFinanceiroVan())return;
     const r=listaRecibos.find(x=>String(x.id)===String(id));if(!r)return;
@@ -4072,7 +4077,7 @@
     mostrarToast('Recibo excluído. O vínculo do cliente na Gestão de Vendas foi preservado.');
   }
 
-  // ===== Orçamentos (mesmo layout A4 do recibo; só valores e cores, sem parcelas) =====
+  // ===== Orçamentos (layout A4, valores e controle de parcelas) =====
   function freteProdutoVan(p){return Math.max(0,parseFloat(String(p?.frete??'0').replace(',','.'))||0);}
   function freteItensOrcamentoVan(itens){return (Array.isArray(itens)?itens:[]).reduce((s,i)=>s+(Number(i.frete)||0),0);}
   function coresLabelVan(comp){
@@ -4327,6 +4332,7 @@
   const _stl=salvarTudoLocal;
   salvarTudoLocal=function(){localStorage.setItem('Vanmathi_Dados_Insumos',JSON.stringify(listaInsumos));localStorage.setItem('Vanmathi_Dados_Ferramentas',JSON.stringify(listaFerramentas));localStorage.setItem('Vanmathi_Dados_Compras',JSON.stringify(listaCompras));return _stl.apply(this,arguments);};
   const EST_CATS={mat:'Filamentos & Resinas',ins:'Insumos & Materiais',fer:'Ferramentas & Equipamentos'};
+  // Registros antigos permanecem sem classificação até serem revisados pelo usuário; não inferimos tipo automaticamente.
   const hojeVan=()=>new Date().toISOString().slice(0,10);
   function garantirBobinas(m){
     if(!Array.isArray(m.bobinas)||!m.bobinas.length)m.bobinas=[{id:'b'+m.id,peso:+m.pesoMax||1000,valor:+m.precoPago||0,data:'',fornecedor:'Bobina inicial'}];
@@ -4359,7 +4365,7 @@
   function renderTudoEstoque(){
     const E=escaparHtmlVan;if(!document.getElementById('estq-ins'))return;
     try{if(sincronizarHistoricoMateriais())salvarTudoLocal(false);}catch(e){console.warn('Histórico:',e);}
-    document.getElementById('estq-ins').innerHTML=`<div class="table-toolbar"><span class="badge-count">${listaInsumos.length} item(ns)</span><button class="btn-primary" onclick="abrirCompra('ins',null)">＋ Novo insumo / compra</button></div>`+estTabela(['Item','Em estoque','Custo unit.','Mínimo','Ações'],listaInsumos.map(i=>`<tr><td><strong>${E(i.nome)}</strong></td><td>${i.qtd} ${E(i.un)}</td><td>${moedaVan(i.qtdComprada?i.valorTotal/i.qtdComprada:0)}</td><td>${i.min||0}</td><td style="display:flex;gap:6px"><button class="btn-secondary" onclick="abrirCompra('ins',${i.id})" title="Registrar compra">＋</button><button class="btn-secondary" onclick="baixaItemEstoque('ins',${i.id})" title="Dar baixa (uso)">−</button><button class="btn-secondary" onclick="editarItemEstoque('ins',${i.id})" title="Editar">✏️</button><button class="btn-danger" onclick="excluirItemEstoque('ins',${i.id})">🗑️</button></td></tr>`).join(''),'Nenhum insumo cadastrado (tinta, pincel, chaveiro, cadeado, embalagem...).');
+    document.getElementById('estq-ins').innerHTML=`<div class="table-toolbar"><span class="badge-count">${listaInsumos.length} item(ns)</span><button class="btn-primary" onclick="abrirCompra('ins',null)">＋ Novo insumo / compra</button></div>`+estTabela(['Item','Tipo','Em estoque','Custo médio unit.','Mínimo','Ações'],listaInsumos.map(i=>`<tr><td><strong>${E(i.nome)}</strong></td><td>${({embalagem:'Embalagem',acessorio:'Acessório / Componente',outros:'Outros insumos'}[i.tipoProduto]||'Não classificado')}</td><td>${Number(i.qtd||0)} ${E(i.un)}</td><td>${moedaVan(i.qtdComprada>0?(Number(i.valorTotal)||0)/Number(i.qtdComprada):0)}</td><td>${i.min||0}</td><td style="display:flex;gap:6px"><button class="btn-secondary" onclick="abrirCompra('ins',${i.id})" title="Registrar compra">＋</button><button class="btn-secondary" onclick="baixaItemEstoque('ins',${i.id})" title="Dar baixa (uso)">−</button><button class="btn-secondary" onclick="editarItemEstoque('ins',${i.id})" title="Editar">✏️</button><button class="btn-danger" onclick="excluirItemEstoque('ins',${i.id})">🗑️</button></td></tr>`).join(''),'Nenhum insumo cadastrado (tinta, pincel, chaveiro, cadeado, embalagem...).');
     document.getElementById('estq-fer').innerHTML=`<div class="table-toolbar"><span class="badge-count">${listaFerramentas.length} item(ns) · ${moedaVan(listaFerramentas.reduce((s,i)=>s+i.valorTotal,0))} investidos</span><button class="btn-primary" onclick="abrirCompra('fer',null)">＋ Nova ferramenta / equipamento</button></div>`+estTabela(['Item','Qtd','Valor investido','Última compra','Vida útil (meses)','Ações'],listaFerramentas.map(i=>`<tr><td><strong>${E(i.nome)}</strong></td><td>${i.qtd}</td><td>${moedaVan(i.valorTotal)}</td><td>${dataVan(i.data)}</td><td>${i.vida||'—'}</td><td style="display:flex;gap:6px"><button class="btn-secondary" onclick="abrirCompra('fer',${i.id})">＋</button><button class="btn-secondary" onclick="editarItemEstoque('fer',${i.id})" title="Editar">✏️</button><button class="btn-danger" onclick="excluirItemEstoque('fer',${i.id})">🗑️</button></td></tr>`).join(''),'Nenhuma ferramenta ou equipamento cadastrado (alicate, peças, impressora...).');
     const al=itensAlerta();
     document.getElementById('estq-comprar').innerHTML=estTabela(['Item','Categoria','Restante','Situação','Comprar'],al.map(a=>`<tr><td><strong>${E(a.nome)}</strong></td><td>${EST_CATS[a.cat]}</td><td>${a.q} ${E(a.un)}</td><td><span style="color:${a.q<=0?'var(--danger)':'var(--warning)'};font-weight:600">${a.q<=0?'Acabou':'Baixo'}</span></td><td><button class="btn-primary" style="padding:6px 12px" onclick="abrirCompra('${a.cat}',${a.id})">＋</button></td></tr>`).join(''),'Nada para comprar. Tudo acima do mínimo!');
@@ -4378,6 +4384,8 @@
    <div class="form-row"><div class="form-group"><label id="cpLQtd">Quantidade</label><input id="cpQtd" type="number" min="0" step="any"></div><div class="form-group"><label>Valor pago (R$)</label><input id="cpValor" type="number" min="0" step="0.01"></div></div>
    <div class="form-row"><div class="form-group"><label>Data</label><input id="cpData" type="date"></div><div class="form-group"><label>Fornecedor</label><input id="cpForn" maxlength="80"></div></div>
    <div class="form-row"><div class="form-group"><label>Estoque mínimo (opcional)</label><input id="cpMin" type="number" min="0" step="any"></div><div class="form-group" id="cpGUn"><label>Unidade</label><input id="cpUn" value="un" maxlength="10"></div><div class="form-group" id="cpGVida"><label>Vida útil (meses)</label><input id="cpVida" type="number" min="0"></div></div>
+   <div class="form-group" id="cpGTipo" style="display:none"><label>Tipo de produto</label><select id="cpTipo"><option value="outros">Outros insumos</option><option value="embalagem">Embalagem</option><option value="acessorio">Acessório / Componente</option></select><small style="color:var(--text-muted)">Essa classificação permite localizar o item na calculadora de preços.</small></div>
+   <small id="cpAjudaQtd" style="display:block;color:var(--text-muted);margin-top:4px">Informe a quantidade total de unidades recebidas, não a quantidade de pacotes.</small>
    <div id="cpBobinas"></div>
    <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:16px"><button class="btn-secondary" onclick="fecharCompra()">Cancelar</button><button class="btn-primary" onclick="salvarCompra()">Registrar compra</button></div></div></div>`);
   let cpCtx={cat:'mat',id:null};
@@ -4388,8 +4396,10 @@
     g('cpGNome').style.display=(cat!=='mat'&&!it)?'block':'none';
     g('cpGUn').style.display=(cat==='ins'&&!it)?'block':'none';
     g('cpGVida').style.display=cat==='fer'?'block':'none';
-    g('cpLQtd').textContent=cat==='mat'?'Peso da bobina (g)':'Quantidade';
-    ['cpNome','cpQtd','cpValor','cpForn','cpMin','cpVida'].forEach(k=>g(k).value='');g('cpUn').value='un';g('cpData').value=hojeVan();
+    g('cpGTipo').style.display=cat==='ins'?'block':'none';
+    g('cpAjudaQtd').style.display=cat==='ins'?'block':'none';
+    g('cpLQtd').textContent=cat==='mat'?'Peso da bobina (g)':cat==='ins'?'Unidades recebidas (total)':'Quantidade';
+    ['cpNome','cpQtd','cpValor','cpForn','cpMin','cpVida'].forEach(k=>g(k).value='');g('cpUn').value='un';g('cpData').value=hojeVan();g('cpTipo').value=it?.tipoProduto||'outros';
     if(it&&cat!=='mat')g('cpNome').value=it.nome;
     if(cat==='mat'&&it){garantirBobinas(it);g('cpMin').value=it.estoqueMin||'';g('cpQtd').value=1000;
       g('cpBobinas').innerHTML='<strong style="font-size:13px">Bobinas deste material</strong>'+estTabela(['#','Peso','Valor','Data','Fornecedor',''],it.bobinas.map((b,i)=>`<tr><td>Bobina ${i+1}</td><td>${b.peso}g</td><td>${moedaVan(b.valor)}</td><td>${dataVan(b.data)}</td><td>${escaparHtmlVan(b.fornecedor||'—')}</td><td><button class="btn-danger" style="padding:4px 8px" onclick="removerBobina(${it.id},'${b.id}')">🗑️</button></td></tr>`).join(''),'')+`<small style="color:var(--text-muted)">Custo por grama atual (média ponderada): <b>${it.custo}</b></small>`;
@@ -4421,8 +4431,9 @@
         nome=g('cpNome').value.trim();if(!nome){alert('Informe o nome do item.');return;}
         // Mesmo nome (sem diferenciar maiúsculas/espaços) = mesmo item: soma no cadastro existente
         it=L.find(x=>normNomeEst(x.nome)===normNomeEst(nome))||null;
-        if(!it){it={id:Date.now(),nome,qtd:0,valorTotal:0,qtdComprada:0,un:g('cpUn').value.trim()||'un',min:0,vida:0,data};L.push(it);}
+        if(!it){it={id:Date.now(),nome,qtd:0,valorTotal:0,qtdComprada:0,un:g('cpUn').value.trim()||'un',min:0,vida:0,data,tipoProduto:cat==='ins'?(g('cpTipo').value||'outros'):''};L.push(it);}
       }
+      if(cat==='ins')it.tipoProduto=g('cpTipo').value||it.tipoProduto||'outros';
       it.qtd=+((+it.qtd||0)+q).toFixed(4);
       it.valorTotal=+((+it.valorTotal||0)+v).toFixed(2);
       it.qtdComprada=+((+it.qtdComprada||0)+q).toFixed(4);
