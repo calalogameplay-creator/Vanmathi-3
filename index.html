@@ -821,9 +821,8 @@
             <div class="form-group"><label>Data de emissão</label><input id="orcData" type="date"></div>
             <div class="form-group"><label>Válido até</label><input id="orcValidade" type="date"><small style="color:var(--text-muted)">Sugerido: 7 dias após a emissão. Pode alterar.</small></div>
             <div class="form-group"><label>Adicionar produto cadastrado</label><select id="orcProdutoCatalogo" onchange="adicionarProdutoCatalogoOrcamento()"><option value="">＋ Adicionar produto cadastrado…</option></select><small style="color:var(--text-muted)">Traz nome, cores (pela composição de materiais) e preço de venda do cadastro.</small></div><div class="form-group"><label>＋ Adicionar outra venda do cliente</label><select id="orcVendaOrigem" onchange="adicionarVendaOrcamentoSelecionada()"><option value="">Selecione uma venda vinculada ao cliente…</option></select><small style="color:var(--text-muted)">A lista é carregada diretamente da Gestão de Vendas e atualizada em tempo real. Adicione as vendas desejadas.</small></div>
-            <div class="form-group"><label>Forma de pagamento</label><select id="orcFormaPagamento" onchange="atualizarTotaisOrcamento()"><option>PIX</option><option>Dinheiro</option><option>Cartão de débito</option><option>Cartão de crédito</option><option>Transferência</option><option>Boleto</option><option>Parcelado</option><option>Outro</option></select></div>
-            <div class="form-group"><label>Quantidade de parcelas</label><input id="orcQtdParcelas" type="number" min="0" max="60" step="1" value="1" oninput="atualizarTotaisOrcamento()"><small style="color:var(--text-muted)">Se a venda já tiver parcelas na Gestão de Vendas, a quantidade será preenchida automaticamente. Caso contrário, informe aqui.</small></div>
-            <div class="form-group full"><div id="controleParcelasOrcamento" class="card-box" style="padding:12px;margin:0"><h3 style="margin:0 0 6px">Acompanhamento das parcelas</h3><div id="listaParcelasOrcamento"></div></div></div>
+            <div class="form-group full"><div class="card-box" style="padding:12px;margin:0"><strong>Condições de pagamento</strong><p style="margin:6px 0 0;color:var(--text-muted)">A forma de pagamento e o parcelamento serão definidos somente após a aprovação do orçamento, no financeiro do cliente. Este orçamento é apenas uma proposta comercial.</p></div></div>
+            <div style="display:none"><select id="orcFormaPagamento"><option>A definir</option></select><input id="orcQtdParcelas" type="number" value="0"><div id="controleParcelasOrcamento"><div id="listaParcelasOrcamento"></div></div></div>
             <div class="form-group full"><label>Observações</label><input id="orcObservacao" maxlength="500" placeholder="Prazo de entrega, condições ou outras informações do pedido"></div>
           </div>
           <div class="table-container"><table><thead><tr><th>Produto / descrição</th><th>Cores</th><th>Qtd.</th><th>Preço unit. (R$)</th><th>Total</th><th></th></tr></thead><tbody id="itensOrcamento"></tbody></table></div>
@@ -952,8 +951,8 @@
         <div class="form-group"><label>Data da Venda</label><input type="date" id="vendaData"></div>
       </div>
       <div class="form-group"><label>Cliente (opcional)</label><select id="vendaClienteId"><option value="">Sem cliente vinculado</option></select><small style="color:var(--text-muted)">Vincula a venda ao cliente. Não cria recibos nem orçamentos automaticamente.</small></div>
-      <div class="form-row">
-        <div class="form-group"><label>Quantidade de parcelas</label><input type="number" id="vendaQtdParcelas" min="0" max="60" step="1" value="0" onchange="ajustarPagamentoParcelasVenda()"><small style="color:var(--text-muted)">De 0 a 60 parcelas. Use 0 quando não houver parcelamento.</small></div>
+      <div class="form-row" style="display:none">
+        <div class="form-group"><label>Quantidade de parcelas</label><input type="number" id="vendaQtdParcelas" min="0" max="60" step="1" value="0" onchange="ajustarPagamentoParcelasVenda()"></div>
         <div class="form-group"><label>1º vencimento</label><input type="date" id="vendaPrimeiroVencimento"></div>
       </div>
       <div class="form-group">
@@ -964,7 +963,7 @@
           <option value="Devolvido">Devolvido / Cancelado (Sem Baixa / Estornado)</option>
         </select>
       </div>
-      <div class="form-group">
+      <div class="form-group" style="display:none">
         <label>Status do Pagamento</label>
         <select id="vendaPagamento">
           <option value="Pendente">Pendente / A receber</option>
@@ -1968,7 +1967,7 @@
 
     const clienteId = document.getElementById('vendaClienteId')?.value || '';
     const clienteSelecionado = listaClientes.find(c=>String(c.id)===String(clienteId));
-    const qtdParcelas = Math.max(0,Math.min(60,parseInt(document.getElementById('vendaQtdParcelas')?.value ?? '0') || 0));
+    const qtdParcelas = editandoVendaId ? (Number(listaVendas.find(v=>String(v.id)===String(editandoVendaId))?.parcelamento?.quantidade)||0) : 0;
     const dadosVenda = {
       clienteId: clienteSelecionado?.id || '',
       clienteNome: clienteSelecionado?.nome || '',
@@ -2007,7 +2006,7 @@
         // recibos ou orçamentos. Documentos são emitidos exclusivamente nas
         // respectivas abas, por ação manual do usuário.
         const totalMudou=Math.abs((Number(anterior.total)||0)-totalVenda)>0.005;
-        const plano=qtdParcelas===0?criarParcelamentoVan(totalVenda,0,''):((anterior.parcelamento&&!totalMudou&&Number(anterior.parcelamento.quantidade)===qtdParcelas)?anterior.parcelamento:criarParcelamentoVan(totalVenda,qtdParcelas,document.getElementById('vendaPrimeiroVencimento').value||data));
+        const plano=anterior.parcelamento||criarParcelamentoVan(totalVenda,0,'');
         listaVendas[indice]={...anterior,...dadosVenda,id:editandoVendaId,parcelamento:plano,recebimentos:Array.isArray(anterior.recebimentos)?anterior.recebimentos:[]};
         reconciliarParcelasComRecebimentos(listaVendas[indice]);
         atualizarResumoFinanceiroVenda(listaVendas[indice]);
@@ -2015,15 +2014,14 @@
         mostrarToast('Venda atualizada! Estoque, parcelas e produção recalculados.');
       }
     } else {
-      const nova={id:Date.now(),...dadosVenda,parcelamento:criarParcelamentoVan(totalVenda,qtdParcelas,document.getElementById('vendaPrimeiroVencimento').value||data),recebimentos:[]};
+      const nova={id:Date.now(),...dadosVenda,pagamentoStatus:'Pendente',parcelamento:criarParcelamentoVan(totalVenda,0,''),recebimentos:[]};
       listaVendas.push(nova);nova.congelada=true;nova.taxaPct=Number(produto.taxaMarketplace)||0;nova.custoMaterialUn=obterNumeroMoeda(produto.valor);nova.congeladoEm=new Date().toISOString();
-      if(pagamentoStatus==='Recebido'&&qtdParcelas<=1){const agora=new Date().toISOString();nova.recebimentos.push({id:'pg_'+Date.now(),valor:totalVenda,data:agora,origem:'cadastro',usuario:vanmathiUsuario?.uid||''});if(nova.parcelamento.parcelas[0]){nova.parcelamento.parcelas[0].pago=totalVenda;nova.parcelamento.parcelas[0].status='Pago';nova.parcelamento.parcelas[0].pagoEm=agora;}}
       atualizarResumoFinanceiroVenda(nova);
       mostrarToast('Venda registrada! Estoque, parcelas e produção atualizados.');
     }
 
     salvarTudoLocal();
-    {const vv=listaVendas.find(x=>String(x.id)===String(idVendaAnterior||listaVendas[listaVendas.length-1]?.id));if(vv){atualizarResumoFinanceiroVenda(vv);if(pagamentoStatus==='Recebido'&&vv.saldoRestante>0.005&&Number(vv.parcelamento?.quantidade||0)<=1)registrarPagamentoVenda(vv.id,vv.saldoRestante,'cadastro');else if(pagamentoStatus==='Parcial'&&vv.totalRecebido<=0.005)registrarPagamentoVenda(vv.id,null,'cadastro');(vv.recebimentos||[]).forEach(r=>{if(r.origem==='cadastro'&&vv.data)r.data=vv.data+'T12:00:00.000Z';});}}
+    {const vv=listaVendas.find(x=>String(x.id)===String(idVendaAnterior||listaVendas[listaVendas.length-1]?.id));if(vv)atualizarResumoFinanceiroVenda(vv);}
     // Vincular um cliente à venda na Gestão de Vendas NÃO cria recibo.
     // O recibo será criado somente quando o usuário abrir Novo Recibo,
     // selecionar o cliente e adicionar manualmente as vendas desejadas.
@@ -3533,7 +3531,7 @@
   function atualizarResumoFinanceiroVenda(v){const total=moedaNumeroVan(v.total);const recebido=moedaNumeroVan((v.recebimentos||[]).reduce((s,p)=>s+(Number(p.valor)||0),0));v.totalRecebido=recebido;v.saldoRestante=Math.max(0,moedaNumeroVan(total-recebido));const ps=Array.isArray(v.parcelamento?.parcelas)?v.parcelamento.parcelas:[];v.parcelasPagas=ps.filter(p=>Number(p.pago)>=Number(p.valor)-0.005).length;v.parcelasTotal=Number(v.parcelamento?.quantidade ?? 0);v.valorParcela=v.parcelasTotal>0?(Number(v.parcelamento?.valorParcela)||total/v.parcelasTotal):0;v.pagamentoStatus=v.saldoRestante<=0.005?'Recebido':(recebido>0?'Parcial':'Pendente');return v;}
   function obterVendaFinanceira(id){return listaVendas.find(v=>String(v.id)===String(id));}
   function salvarPacoteComercialVanSemDisparar(){localStorage.setItem('Vanmathi_Dados_Clientes',JSON.stringify(listaClientes));localStorage.setItem('Vanmathi_Dados_Recibos',JSON.stringify(listaRecibos));localStorage.setItem('Vanmathi_Dados_Orcamentos',JSON.stringify(listaOrcamentos));localStorage.setItem('Vanmathi_Dados_Empresa',JSON.stringify(dadosEmpresa));}
-  function registrarPagamentoVenda(id,valorForcado=null,origem='gestao'){if(!podeGerirFinanceiroVan())return;const v=obterVendaFinanceira(id);if(!v)return;v.recebimentos=Array.isArray(v.recebimentos)?v.recebimentos:[];v.parcelamento=v.parcelamento||criarParcelamentoVan(v.total,1,v.data);v.parcelamento.parcelas=Array.isArray(v.parcelamento.parcelas)?v.parcelamento.parcelas:[];atualizarResumoFinanceiroVenda(v);if(v.saldoRestante<=0.005){alert('Esta venda já está totalmente recebida.');return;}let entrada=valorForcado;if(entrada===null){const resp=prompt(`Venda: ${v.produtoNome}\nSaldo restante: ${moedaVan(v.saldoRestante)}\nValor recebido agora (R$):`);if(resp===null)return;entrada=Number(String(resp).replace(',','.'));}const valor=moedaNumeroVan(entrada);if(!Number.isFinite(valor)||valor<=0||valor>v.saldoRestante+0.005){alert('Informe um valor válido, maior que zero e até o saldo restante.');return;}const agora=new Date().toISOString();v.recebimentos.push({id:'pg_'+Date.now()+'_'+Math.random().toString(36).slice(2,6),valor,data:agora,origem,usuario:vanmathiUsuario?.uid||''});let restante=valor;for(const parcela of v.parcelamento.parcelas){const falta=Math.max(0,(Number(parcela.valor)||0)-(Number(parcela.pago)||0));if(falta<=0.005)continue;const alocar=Math.min(falta,restante);parcela.pago=moedaNumeroVan((Number(parcela.pago)||0)+alocar);parcela.status=parcela.pago>=Number(parcela.valor)-0.005?'Pago':'Parcial';if(parcela.status==='Pago')parcela.pagoEm=agora;restante=moedaNumeroVan(restante-alocar);if(restante<=0.005)break;}atualizarResumoFinanceiroVenda(v);sincronizarRecibosDaVenda(v);salvarTudoLocal(true);salvarPacoteComercialVanSemDisparar();renderizarVendas();renderizarClientes();renderizarRecibos();atualizarRelatorios();if(document.getElementById('modalParcelasVenda')?.classList.contains('active'))abrirModalParcelasVenda(v.id);if(reciboVisualizadoId){const rv=listaRecibos.find(r=>String(r.id)===String(reciboVisualizadoId));if(rv&&String(rv.vendaId)===String(v.id))mostrarRecibo(rv.id);}mostrarToast('Pagamento registrado e informações financeiras atualizadas.');}
+  function registrarPagamentoVenda(id,valorForcado=null,origem='gestao'){if(!podeGerirFinanceiroVan())return;const v=obterVendaFinanceira(id);if(!v)return;v.recebimentos=Array.isArray(v.recebimentos)?v.recebimentos:[];v.parcelamento=v.parcelamento||criarParcelamentoVan(v.total,1,v.data);v.parcelamento.parcelas=Array.isArray(v.parcelamento.parcelas)?v.parcelamento.parcelas:[];atualizarResumoFinanceiroVenda(v);if(v.saldoRestante<=0.005){alert('Esta venda já está totalmente recebida.');return;}let entrada=valorForcado;if(entrada===null){const resp=prompt(`Venda: ${v.produtoNome}\nSaldo restante: ${moedaVan(v.saldoRestante)}\nValor recebido agora (R$):`);if(resp===null)return;entrada=Number(String(resp).replace(',','.'));}const valor=moedaNumeroVan(entrada);if(!Number.isFinite(valor)||valor<=0||valor>v.saldoRestante+0.005){alert('Informe um valor válido, maior que zero e até o saldo restante.');return;}const agora=new Date().toISOString();v.recebimentos.push({id:'pg_'+Date.now()+'_'+Math.random().toString(36).slice(2,6),valor,data:agora,origem,usuario:vanmathiUsuario?.uid||''});let restante=valor;for(const parcela of v.parcelamento.parcelas){const falta=Math.max(0,(Number(parcela.valor)||0)-(Number(parcela.pago)||0));if(falta<=0.005)continue;const alocar=Math.min(falta,restante);parcela.pago=moedaNumeroVan((Number(parcela.pago)||0)+alocar);parcela.status=parcela.pago>=Number(parcela.valor)-0.005?'Pago':'Parcial';if(parcela.status==='Pago')parcela.pagoEm=agora;restante=moedaNumeroVan(restante-alocar);if(restante<=0.005)break;}atualizarResumoFinanceiroVenda(v);if(v.saldoRestante<=0.005&&v.clienteId)criarReciboVinculadoDaVenda(v);sincronizarRecibosDaVenda(v);salvarTudoLocal(true);salvarPacoteComercialVanSemDisparar();renderizarVendas();renderizarClientes();renderizarRecibos();atualizarRelatorios();if(document.getElementById('modalParcelasVenda')?.classList.contains('active'))abrirModalParcelasVenda(v.id);if(reciboVisualizadoId){const rv=listaRecibos.find(r=>String(r.id)===String(reciboVisualizadoId));if(rv&&String(rv.vendaId)===String(v.id))mostrarRecibo(rv.id);}mostrarToast('Pagamento registrado e informações financeiras atualizadas.');}
   function normalizarRecebimentosPorParcelaVan(v){
     if(!v)return;v.recebimentos=Array.isArray(v.recebimentos)?v.recebimentos:[];const ps=v.parcelamento?.parcelas||[];if(!ps.length)return;
     const genericos=v.recebimentos.filter(x=>!Number(x.parcelaNumero));if(!genericos.length)return;
@@ -3543,14 +3541,16 @@
   }
   function alternarParcelaVenda(vendaId,numero,marcada){
     if(!podeGerirFinanceiroVan())return;const venda=obterVendaFinanceira(vendaId);if(!venda)return;
-    const reciboGrupo=listaRecibos.find(r=>Array.isArray(r.vendaIds)&&r.vendaIds.length>1&&r.vendaIds.some(id=>String(id)===String(vendaId)));
-    const ids=reciboGrupo?(reciboGrupo.vendaIds||[]):[vendaId];const agora=new Date().toISOString();let alteradas=0;
+    const reciboGrupo=null;
+    const ids=[vendaId];const agora=new Date().toISOString();let alteradas=0;
     for(const id of ids){const v=obterVendaFinanceira(id);if(!v)continue;v.parcelamento=v.parcelamento||criarParcelamentoVan(v.total,1,v.data);const p=v.parcelamento.parcelas?.find(x=>Number(x.numero)===Number(numero));if(!p)continue;
       normalizarRecebimentosPorParcelaVan(v);v.recebimentos=Array.isArray(v.recebimentos)?v.recebimentos:[];
       const pagos=v.recebimentos.filter(x=>Number(x.parcelaNumero)===Number(numero));const recebido=moedaNumeroVan(pagos.reduce((a,x)=>a+(Number(x.valor)||0),0));
       if(marcada){const falta=Math.max(0,moedaNumeroVan(Number(p.valor)-recebido));if(falta>0.005)v.recebimentos.push({id:'pg_'+Date.now()+'_'+Math.random().toString(36).slice(2,7),valor:falta,data:agora,origem:'checkbox_parcela_'+numero,parcelaNumero:Number(numero),usuario:vanmathiUsuario?.uid||''});}
-      else{v.recebimentos=v.recebimentos.filter(x=>Number(x.parcelaNumero)!==Number(numero));}
-      reconciliarParcelasComRecebimentos(v);atualizarResumoFinanceiroVenda(v);sincronizarRecibosDaVenda(v);alteradas++;
+      else{
+        if(recebido>0.005){alert('Esta parcela já possui recebimentos registrados. Para preservar o histórico financeiro, não é possível apagar esses pagamentos pelo checkbox.');continue;}
+      }
+      reconciliarParcelasComRecebimentos(v);atualizarResumoFinanceiroVenda(v);if(v.saldoRestante<=0.005&&v.clienteId)criarReciboVinculadoDaVenda(v);sincronizarRecibosDaVenda(v);alteradas++;
     }
     if(!alteradas)return;salvarTudoLocal(true);salvarPacoteComercialVanSemDisparar();renderizarVendas();renderizarClientes();renderizarRecibos();atualizarRelatorios();
     if(document.getElementById('modalParcelasVenda')?.classList.contains('active'))abrirModalParcelasVenda(vendaId);
@@ -4145,7 +4145,7 @@
     if(!podeGerirFinanceiroVan())return;
     if(!listaClientes.some(c=>!c.arquivado)){alert('Cadastre um cliente antes de emitir um orçamento.');mudarAbaMenu({target:document.querySelector('#menuClientes a')},'clientes');novoCliente();return;}
     itensRascunhoOrcamento=[];parcelasRascunhoOrcamento=[];
-    document.getElementById('orcFormaPagamento').value='PIX';document.getElementById('orcQtdParcelas').value='1';document.getElementById('orcQtdParcelas').disabled=false;
+    document.getElementById('orcFormaPagamento').value='A definir';document.getElementById('orcQtdParcelas').value='0';document.getElementById('orcQtdParcelas').disabled=true;
     document.getElementById('orcData').value=new Date().toISOString().slice(0,10);
     {const dv=new Date();dv.setDate(dv.getDate()+7);document.getElementById('orcValidade').value=dv.toISOString().slice(0,10);}
     document.getElementById('orcDesconto').value='0';
@@ -4224,7 +4224,7 @@
     const e=document.getElementById('orcTotalExibido');if(e)e.value=moedaVan(t.total);
     renderizarControleParcelasOrcamento(t.total);
     const r=document.getElementById('resumoOrcamento');
-    if(r)r.innerHTML=`Subtotal: <strong>${moedaVan(t.subtotal)}</strong> · Desconto: <strong>${moedaVan(t.desconto)}</strong>${t.frete>0?' · Frete: <strong>'+moedaVan(t.frete)+'</strong>':''} · Total: <strong style="color:var(--success)">${moedaVan(t.total)}</strong><br>Pagamento: <strong>${escaparHtmlVan(document.getElementById('orcFormaPagamento')?.value||'PIX')}</strong> · Parcelas: <strong>${Number(document.getElementById('orcQtdParcelas')?.value)||0}</strong>`;
+    if(r)r.innerHTML=`Subtotal: <strong>${moedaVan(t.subtotal)}</strong> · Desconto: <strong>${moedaVan(t.desconto)}</strong>${t.frete>0?' · Frete: <strong>'+moedaVan(t.frete)+'</strong>':''} · Total: <strong style="color:var(--success)">${moedaVan(t.total)}</strong><br><span style="color:var(--text-muted)">Pagamento e parcelas serão definidos após a aprovação.</span>`;
   }
   function salvarOrcamento(){
     if(!podeGerirFinanceiroVan())return;
@@ -4240,7 +4240,7 @@
     const seq=listaOrcamentos.reduce((m,o)=>Math.max(m,Number(o.sequencia)||0),0)+1;
     const nParcelas=Math.max(0,Math.min(60,parseInt(document.getElementById('orcQtdParcelas').value)||0));
     const parcelasOrc=nParcelas?parcelasRascunhoOrcamento.map(p=>({...p,status:p.pago>=p.valor-0.005?'Pago':'Pendente',pagoEm:p.pago>0?new Date().toISOString():null})):[];
-    const orc={id:'orc_'+Date.now()+'_'+Math.random().toString(36).slice(2,7),sequencia:seq,numero:String(seq).padStart(4,'0'),data,validade,clienteId:cliente.id,cliente:{nome:cliente.nome,telefone:cliente.telefone||'',email:cliente.email||'',documento:cliente.documento||'',endereco:cliente.endereco||''},itens:itensRascunhoOrcamento.map(i=>({descricao:String(i.descricao).trim(),cores:String(i.cores||'').trim(),qtd:Number(i.qtd),preco:Number(i.preco),total:Number(i.qtd)*Number(i.preco),frete:Number(i.frete)||0,produtoId:i.produtoId||'',vendaId:i.vendaId||''})),subtotal:t.subtotal,desconto:t.desconto,frete:t.frete,total:t.total,formaPagamento:document.getElementById('orcFormaPagamento').value,parcelamento:nParcelas?{quantidade:nParcelas,valorParcela:moedaNumeroVan(t.total/nParcelas),parcelas:parcelasOrc,recebido:moedaNumeroVan(parcelasOrc.reduce((a,p)=>a+(Number(p.pago)||0),0))}:null,observacao:document.getElementById('orcObservacao').value.trim(),criadoEm:new Date().toISOString(),criadoPor:vanmathiUsuario?.uid||''};
+    const orc={id:'orc_'+Date.now()+'_'+Math.random().toString(36).slice(2,7),sequencia:seq,numero:String(seq).padStart(4,'0'),data,validade,clienteId:cliente.id,cliente:{nome:cliente.nome,telefone:cliente.telefone||'',email:cliente.email||'',documento:cliente.documento||'',endereco:cliente.endereco||''},itens:itensRascunhoOrcamento.map(i=>({descricao:String(i.descricao).trim(),cores:String(i.cores||'').trim(),qtd:Number(i.qtd),preco:Number(i.preco),total:Number(i.qtd)*Number(i.preco),frete:Number(i.frete)||0,produtoId:i.produtoId||'',vendaId:i.vendaId||''})),subtotal:t.subtotal,desconto:t.desconto,frete:t.frete,total:t.total,formaPagamento:'A definir',parcelamento:null,status:'Pendente de aprovação',observacao:document.getElementById('orcObservacao').value.trim(),criadoEm:new Date().toISOString(),criadoPor:vanmathiUsuario?.uid||''};
     listaOrcamentos.push(orc);
     salvarPacoteComercialVan();cancelarOrcamento();renderizarOrcamentos();mostrarOrcamento(orc.id);
     mostrarToast('Orçamento '+orc.numero+' emitido com sucesso.');
@@ -4250,7 +4250,7 @@
     const q=(document.getElementById('buscaOrcamentos')?.value||'').toLowerCase().trim();
     const hoje=new Date().toISOString().slice(0,10);
     const arr=[...listaOrcamentos].sort((a,b)=>(Number(b.sequencia)||0)-(Number(a.sequencia)||0)).filter(o=>[o.numero,o.cliente?.nome,o.data].some(v=>String(v||'').toLowerCase().includes(q)));
-    tb.innerHTML=arr.length?arr.map(o=>{const ok=String(o.validade||'')>=hoje;return `<tr><td><strong>#${escaparHtmlVan(o.numero||o.sequencia)}</strong></td><td>${dataVan(o.data)}</td><td>${escaparHtmlVan(o.cliente?.nome||'Cliente removido')}</td><td>${dataVan(o.validade)} <span class="status-pill-van" style="background:${ok?'#dcfce7':'#fee2e2'};color:${ok?'#166534':'#991b1b'}">${ok?'Válido':'Vencido'}</span></td><td>${moedaVan(o.total)}</td><td><button class="btn-secondary" onclick="mostrarOrcamento('${escaparHtmlVan(o.id)}')">Ver</button> <button class="btn-secondary" onclick="converterOrcamentoEmRecibo('${escaparHtmlVan(o.id)}')" title="Gerar recibo com estes itens">🧾</button> <button class="btn-danger" onclick="excluirOrcamento('${escaparHtmlVan(o.id)}')">×</button></td></tr>`;}).join(''):'<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:25px">Nenhum orçamento encontrado.</td></tr>';
+    tb.innerHTML=arr.length?arr.map(o=>{const ok=String(o.validade||'')>=hoje;return `<tr><td><strong>#${escaparHtmlVan(o.numero||o.sequencia)}</strong></td><td>${dataVan(o.data)}</td><td>${escaparHtmlVan(o.cliente?.nome||'Cliente removido')}</td><td>${dataVan(o.validade)} <span class="status-pill-van" style="background:${ok?'#dcfce7':'#fee2e2'};color:${ok?'#166534':'#991b1b'}">${ok?'Válido':'Vencido'}</span></td><td>${moedaVan(o.total)}</td><td><button class="btn-secondary" onclick="mostrarOrcamento('${escaparHtmlVan(o.id)}')">Ver</button> ${o.aprovado?' <span class="status-pill-van" style="background:#dcfce7;color:#166534">Aprovado</span>':'<button class="btn-primary" onclick="aprovarOrcamentoVan(\''+escaparHtmlVan(o.id)+'\')">Aprovar</button>'} <button class="btn-danger" onclick="excluirOrcamento('${escaparHtmlVan(o.id)}')">×</button></td></tr>`;}).join(''):'<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:25px">Nenhum orçamento encontrado.</td></tr>';
     const tot=document.getElementById('totalOrcamentosVan');if(tot)tot.textContent=listaOrcamentos.length;
     const val=document.getElementById('valorOrcamentosVan');if(val)val.textContent=moedaVan(listaOrcamentos.reduce((s,o)=>s+(Number(o.total)||0),0));
     const vl=document.getElementById('validosOrcamentosVan');if(vl)vl.textContent=listaOrcamentos.filter(o=>String(o.validade||'')>=hoje).length;
@@ -4325,6 +4325,47 @@
     if(orcamentoVisualizadoId===id)fecharVisualizadorOrcamento();
     mostrarToast('Orçamento excluído.');
   }
+  function aprovarOrcamentoVan(id){
+    if(!podeGerirFinanceiroVan())return;
+    const o=listaOrcamentos.find(x=>String(x.id)===String(id));if(!o)return;
+    if(o.aprovado||Array.isArray(o.vendaIdsGeradas)&&o.vendaIdsGeradas.length){
+      alert('Este orçamento já foi aprovado e convertido em venda. Abra o financeiro do cliente para configurar as parcelas.');
+      return;
+    }
+    const cliente=listaClientes.find(c=>String(c.id)===String(o.clienteId));
+    if(!cliente){alert('O cliente vinculado ao orçamento não foi encontrado.');return;}
+    if(!confirm('Aprovar o orçamento #'+(o.numero||o.sequencia)+' de '+(cliente.nome||'cliente')+'? Isso criará os registros de venda, sem gerar recibo nem registrar pagamento.'))return;
+    const criadas=[];
+    (o.itens||[]).forEach((item,idx)=>{
+      if(item.vendaId){
+        const existente=obterVendaFinanceira(item.vendaId);
+        if(existente){existente.clienteId=cliente.id;existente.clienteNome=cliente.nome;criadas.push(existente.id);return;}
+      }
+      const qtd=Math.max(1,Number(item.qtd)||1);
+      const total=moedaNumeroVan(Number(item.total)||qtd*(Number(item.preco)||0));
+      const v={
+        id:'orc_venda_'+String(o.id)+'_'+(idx+1),
+        clienteId:cliente.id,clienteNome:cliente.nome,
+        produtoId:'',produtoNome:String(item.descricao||'Item do orçamento'),
+        loja:'Orçamento aprovado',materialId:'',
+        gramasUnidade:0,composicaoMateriais:[],horasUnidade:0,qtd,total,
+        custoOperacionalUnidade:0,custoOperacionalTotal:0,lucroTotal:0,
+        valorProdutoUnidade:qtd?total/qtd:total,
+        data:o.data||new Date().toISOString().slice(0,10),
+        status:'Aprovado',pagamentoStatus:'Pendente',
+        parcelamento:criarParcelamentoVan(total,0,''),
+        recebimentos:[],congelada:true,origemOrcamento:true,
+        origemOrcamentoId:o.id,origemOrcamentoNumero:o.numero||String(o.sequencia||'')
+      };
+      listaVendas.push(v);atualizarResumoFinanceiroVenda(v);criadas.push(v.id);
+    });
+    o.aprovado=true;o.aprovadoEm=new Date().toISOString();o.vendaIdsGeradas=criadas;
+    salvarTudoLocal(true);salvarPacoteComercialVanSemDisparar();
+    renderizarOrcamentos();renderizarVendas();renderizarClientes();atualizarRelatorios();
+    mostrarToast('Orçamento aprovado. As vendas foram vinculadas ao cliente; configure as parcelas no perfil financeiro.');
+    if(typeof abrirFinanceiroCliente==='function')abrirFinanceiroCliente(cliente.id);
+  }
+
   function converterOrcamentoEmRecibo(id){
     if(!podeGerirFinanceiroVan())return;
     const o=listaOrcamentos.find(x=>String(x.id)===String(id));if(!o)return;
@@ -4810,10 +4851,16 @@
   }
   function resumoFinanceiroRecibosClienteVan(clienteId){
     const recibos=recibosDoClienteVan(clienteId);
-    const total=moedaNumeroVan(recibos.reduce((a,r)=>a+(Number(r.total)||0),0));
-    const recebido=moedaNumeroVan(recibos.reduce((a,r)=>a+Math.min(Number(r.total)||0,Math.max(0,Number(r.recebido??(Number(r.total||0)-Number(r.pendente||0)))||0)),0));
+    const vendas=vendasDoClienteFinanceiroVan(clienteId);
+    const recibosLegados=recibos.filter(r=>!(r.vendaId||Array.isArray(r.vendaIds)&&r.vendaIds.length));
+    const totalVendas=moedaNumeroVan(vendas.reduce((a,v)=>a+(Number(v.total)||0),0));
+    const recebidoVendas=moedaNumeroVan(vendas.reduce((a,v)=>a+Number(v.totalRecebido??((v.recebimentos||[]).reduce((s,p)=>s+(Number(p.valor)||0),0))),0));
+    const totalLegado=moedaNumeroVan(recibosLegados.reduce((a,r)=>a+(Number(r.total)||0),0));
+    const recebidoLegado=moedaNumeroVan(recibosLegados.reduce((a,r)=>a+Math.min(Number(r.total)||0,Math.max(0,Number(r.recebido??(Number(r.total||0)-Number(r.pendente||0)))||0)),0));
+    const total=moedaNumeroVan(totalVendas+totalLegado);
+    const recebido=moedaNumeroVan(recebidoVendas+recebidoLegado);
     const pendente=Math.max(0,moedaNumeroVan(total-recebido));
-    const parcelasPendentes=recibos.reduce((a,r)=>(r.parcelamento?.parcelas||[]).filter(p=>Number(p.pago||0)<Number(p.valor||0)-0.005).length+a,0);
+    const parcelasPendentes=vendas.reduce((a,v)=>a+(v.parcelamento?.parcelas||[]).filter(p=>Number(p.pago||0)<Number(p.valor||0)-0.005).length,0)+recibosLegados.reduce((a,r)=>a+(r.parcelamento?.parcelas||[]).filter(p=>Number(p.pago||0)<Number(p.valor||0)-0.005).length,0);
     return {recibos,total,recebido,pendente,parcelasPendentes};
   }
   function dataQuitacaoRecibosClienteVan(recibos){
@@ -4854,20 +4901,106 @@
     }).join('');
     area.innerHTML=`<div class="clientes-tabela-wrap-van"><table class="clientes-tabela-van"><thead><tr><th>Cliente</th><th>Telefone</th><th>Valor total do pedido</th><th>Valor pago</th><th>Valor pendente</th><th>Data da quitação</th></tr></thead><tbody>${linhas}</tbody></table></div>`;
   }
+  function vendasDoClienteFinanceiroVan(clienteId){
+    const c=listaClientes.find(x=>String(x.id)===String(clienteId));if(!c)return [];
+    const nome=normalizarNomeClienteVendaVan(c.nome||'');
+    return listaVendas.filter(v=>String(v.clienteId||'')===String(clienteId)||(!v.clienteId&&normalizarNomeClienteVendaVan(v.clienteNome||'')===nome));
+  }
+  function configurarParcelasVendaClienteVan(vendaId){
+    if(!podeGerirFinanceiroVan())return;
+    const v=obterVendaFinanceira(vendaId);if(!v)return;
+    const atual=Number(v.parcelamento?.quantidade)||0;
+    const resp=prompt('Quantas parcelas deseja configurar para esta venda? (1 a 60)',String(atual||1));
+    if(resp===null)return;
+    const n=Math.max(1,Math.min(60,parseInt(resp,10)||0));
+    if(!n){alert('Informe uma quantidade entre 1 e 60.');return;}
+    const inicio=v.parcelamento?.parcelas?.[0]?.vencimento||v.data||new Date().toISOString().slice(0,10);
+    // Ao mudar a quantidade, mantém cada recebimento e sua data, apenas
+    // redistribui a alocação deles no novo plano de parcelas.
+    v.recebimentos=(Array.isArray(v.recebimentos)?v.recebimentos:[]).map(pg=>{
+      const copia={...pg};delete copia.parcelaNumero;return copia;
+    });
+    const planoNovo=criarParcelamentoVan(v.total,n,inicio);
+    v.parcelamento=planoNovo;
+    reconciliarParcelasComRecebimentos(v);
+    atualizarResumoFinanceiroVenda(v);sincronizarRecibosDaVenda(v);
+    salvarTudoLocal(true);salvarPacoteComercialVanSemDisparar();
+    renderizarVendas();renderizarClientes();renderizarRecibos();atualizarRelatorios();
+    abrirFinanceiroCliente(v.clienteId);
+  }
+  function editarValorParcelaVendaClienteVan(vendaId,numero){
+    if(!podeGerirFinanceiroVan())return;
+    const v=obterVendaFinanceira(vendaId);if(!v||!Array.isArray(v.parcelamento?.parcelas))return;
+    const parcelas=v.parcelamento.parcelas;
+    const alvo=parcelas.find(p=>Number(p.numero)===Number(numero));if(!alvo)return;
+    const atual=Number(alvo.valor)||0;
+    const resp=prompt('Novo valor planejado da parcela '+numero+' (R$). Os valores das demais parcelas em aberto serão recalculados automaticamente.',atual.toFixed(2).replace('.',','));
+    if(resp===null)return;
+    const novo=moedaNumeroVan(Number(String(resp).trim().replace(/\s/g,'').replace(/\.(?=\d{3}(?:\D|$))/g,'').replace(',','.')));
+    if(!Number.isFinite(novo)||novo<0){alert('Informe um valor válido.');return;}
+    const recebidoAlvo=moedaNumeroVan(Number(alvo.pago)||0);
+    if(novo+0.005<recebidoAlvo){alert('O valor planejado não pode ser menor que o valor já recebido nesta parcela ('+moedaVan(recebidoAlvo)+').');return;}
+    const fixas=parcelas.filter(p=>Number(p.numero)!==Number(numero)&&Number(p.pago||0)>=Number(p.valor||0)-0.005);
+    const outras=parcelas.filter(p=>Number(p.numero)!==Number(numero)&&!fixas.includes(p));
+    const totalCent=Math.round((Number(v.total)||0)*100);
+    const fixasCent=fixas.reduce((a,p)=>a+Math.round((Number(p.valor)||0)*100),0);
+    const alvoCent=Math.round(novo*100);
+    const minOutras=outras.reduce((a,p)=>a+Math.round((Number(p.pago)||0)*100),0);
+    const restante=totalCent-fixasCent-alvoCent;
+    if(restante<minOutras){alert('Não é possível aplicar esse valor: o saldo restante não cobre os valores já recebidos nas outras parcelas.');return;}
+    if(!outras.length&&restante!==0){alert('Não é possível ajustar esta parcela sem alterar uma parcela já quitada.');return;}
+    alvo.valor=alvoCent/100;
+    if(outras.length){
+      const base=Math.floor((restante-minOutras)/outras.length);
+      let sobra=(restante-minOutras)-base*outras.length;
+      outras.forEach(p=>{
+        const recebidoCent=Math.round((Number(p.pago)||0)*100);
+        const extra=base+(sobra>0?1:0);if(sobra>0)sobra--;
+        p.valor=(recebidoCent+extra)/100;
+      });
+    }
+    parcelas.forEach(p=>{
+      p.valor=moedaNumeroVan(p.valor);
+      p.pago=moedaNumeroVan(Number(p.pago)||0);
+      p.status=p.pago>=p.valor-0.005?'Pago':p.pago>0?'Parcial':'Pendente';
+      if(p.status!=='Pago')p.pagoEm=null;
+    });
+    v.parcelamento.quantidade=parcelas.length;
+    v.parcelamento.valorParcela=moedaNumeroVan(parcelas.reduce((a,p)=>a+Number(p.valor||0),0)/Math.max(1,parcelas.length));
+    atualizarResumoFinanceiroVenda(v);sincronizarRecibosDaVenda(v);
+    salvarTudoLocal(true);salvarPacoteComercialVanSemDisparar();
+    renderizarVendas();renderizarClientes();renderizarRecibos();atualizarRelatorios();
+    abrirFinanceiroCliente(v.clienteId);
+  }
   function abrirFinanceiroCliente(clienteId){
     const c=listaClientes.find(x=>String(x.id)===String(clienteId));if(!c)return;clienteFinanceiroAbertoVan=String(clienteId);
     const resumo=resumoFinanceiroRecibosClienteVan(clienteId);const recibos=resumo.recibos;
+    const vendas=vendasDoClienteFinanceiroVan(clienteId);
+    const totalVendas=moedaNumeroVan(vendas.reduce((a,v)=>a+(Number(v.total)||0),0));
+    const recebidoVendas=moedaNumeroVan(vendas.reduce((a,v)=>a+(Number(v.totalRecebido??(v.recebimentos||[]).reduce((s,p)=>s+(Number(p.valor)||0),0))||0),0));
+    const pendenteVendas=Math.max(0,moedaNumeroVan(totalVendas-recebidoVendas));
     let modal=document.getElementById('modalFinanceiroClienteVan');
-    if(!modal){modal=document.createElement('div');modal.id='modalFinanceiroClienteVan';modal.className='modal-overlay';modal.style.zIndex='10030';modal.innerHTML='<div class="modal-box" style="width:min(900px,96vw);max-height:90vh;overflow:auto"><div class="modal-header"><span id="tituloFinanceiroClienteVan">Financeiro do cliente</span><span style="cursor:pointer" onclick="fecharFinanceiroCliente()">✕</span></div><div id="conteudoFinanceiroClienteVan"></div><div style="display:flex;justify-content:flex-end;margin-top:16px"><button class="btn-secondary" onclick="fecharFinanceiroCliente()">Fechar</button></div></div>';document.body.appendChild(modal);}
-    const pct=resumo.total>0?Math.min(100,resumo.recebido/resumo.total*100):0;
-    const cards=recibos.slice().sort((a,b)=>(Number(b.sequencia)||0)-(Number(a.sequencia)||0)).map(r=>{
-      const total=Number(r.total)||0;const recebido=Math.min(total,Math.max(0,Number(r.recebido??(total-Number(r.pendente||0)))||0));const pendente=Math.max(0,total-recebido);const pctRecibo=total>0?Math.min(100,recebido/total*100):0;const parcelas=Array.isArray(r.parcelamento?.parcelas)?r.parcelamento.parcelas:[];
-      const vendaIds=Array.isArray(r.vendaIds)?r.vendaIds:(r.vendaId?[r.vendaId]:[]);const produtos=(Array.isArray(r.itens)?r.itens:[]).map(i=>`<li>${escaparHtmlVan(i.descricao||'Produto')}${i.material?' — '+escaparHtmlVan(i.material):''}</li>`).join('');
-      const linhas=parcelas.map(p=>{const pago=Number(p.pago)||0;const falta=Math.max(0,Number(p.valor||0)-pago);const completa=falta<=0.005;const vinculada=vendaIds.length>0;return `<div class="cliente-parcela-linha-van"><div><label class="cliente-parcela-check-van"><input type="checkbox" ${completa?'checked':''} ${vinculada?'':'onchange="alternarParcelaAvulsaReciboClienteVan(\''+escaparHtmlVan(r.id)+'\','+Number(p.numero)+',this.checked)"'} ${vinculada?'onchange="alternarParcelaReciboClienteVan(\''+escaparHtmlVan(r.id)+'\','+Number(p.numero)+',this.checked)"':''}><span>${Number(p.numero)}ª parcela</span></label><small style="display:block;color:var(--text-muted);margin-left:29px">${p.vencimento?dataVan(p.vencimento):'Sem vencimento'}</small></div><div style="text-align:right"><strong>${moedaVan(p.valor)}</strong><small style="display:block;color:${completa?'var(--success)':pago>0?'var(--warning)':'var(--danger)'}">${completa?'Paga':pago>0?'Parcial · falta '+moedaVan(falta):'Pendente'}</small></div></div>`;}).join('');
-      return `<div class="cliente-recibo-van"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap"><div><strong>Recibo ${escaparHtmlVan(r.numero||r.sequencia||'')}</strong><div class="cliente-card-sub-van">${dataVan(r.data)} · ${escaparHtmlVan(r.formaPagamento||'Forma não informada')}</div></div><span class="cliente-status-van ${pendente>0.005?'pendente':'quitado'}">${pendente>0.005?(recebido>0?'PARCIAL':'PENDENTE'):'QUITADO'}</span></div><div class="cliente-hover-grid-van"><div><small>Total</small><strong>${moedaVan(total)}</strong></div><div><small>Falta receber</small><strong style="color:${pendente>0.005?'var(--danger)':'var(--success)'}">${moedaVan(pendente)}</strong></div><div><small>Recebido</small><strong style="color:var(--success)">${moedaVan(recebido)}</strong></div><div><small>Parcelas</small><strong>${parcelas.length||'À vista'}</strong></div></div><div class="cliente-progresso-van"><span style="width:${pctRecibo}%"></span></div><strong style="font-size:12px">Produtos incluídos</strong><ul class="cliente-produtos-van">${produtos||'<li>Itens não detalhados neste recibo.</li>'}</ul>${parcelas.length?`<div style="margin-top:12px"><strong style="font-size:12px">Marque a parcela assim que receber</strong>${linhas}</div>`:'<div class="cliente-card-sub-van">Este recibo não possui parcelas cadastradas.</div>'}</div>`;
+    if(!modal){modal=document.createElement('div');modal.id='modalFinanceiroClienteVan';modal.className='modal-overlay';modal.style.zIndex='10030';modal.innerHTML='<div class="modal-box" style="width:min(960px,96vw);max-height:90vh;overflow:auto"><div class="modal-header"><span id="tituloFinanceiroClienteVan">Financeiro do cliente</span><span style="cursor:pointer" onclick="fecharFinanceiroCliente()">✕</span></div><div id="conteudoFinanceiroClienteVan"></div><div style="display:flex;justify-content:flex-end;margin-top:16px"><button class="btn-secondary" onclick="fecharFinanceiroCliente()">Fechar</button></div></div>';document.body.appendChild(modal);}
+    const pct=totalVendas>0?Math.min(100,recebidoVendas/totalVendas*100):0;
+    const cardsVendas=vendas.slice().sort((a,b)=>String(b.data||'').localeCompare(String(a.data||''))).map(v=>{
+      atualizarResumoFinanceiroVenda(v);
+      const ps=Array.isArray(v.parcelamento?.parcelas)?v.parcelamento.parcelas:[];
+      const n=ps.length;const total=Number(v.total)||0;const recebido=Number(v.totalRecebido)||0;const pendente=Number(v.saldoRestante)||0;
+      const linhas=ps.map(p=>{
+        const paga=Number(p.pago||0)>=Number(p.valor||0)-0.005;
+        return `<div class="cliente-parcela-linha-van"><div><label class="cliente-parcela-check-van"><input type="checkbox" ${paga?'checked':''} onchange="alternarParcelaVenda('${escaparHtmlVan(v.id)}',${Number(p.numero)},this.checked)"><span>${Number(p.numero)}ª parcela</span></label><small style="display:block;color:var(--text-muted);margin-left:29px">${p.vencimento?dataVan(p.vencimento):'Sem vencimento'} · recebido ${moedaVan(p.pago||0)}</small></div><div style="text-align:right"><strong>${moedaVan(p.valor)}</strong><button class="btn-secondary" style="display:block;margin:4px 0 0 auto;padding:4px 8px;font-size:11px" onclick="editarValorParcelaVendaClienteVan('${escaparHtmlVan(v.id)}',${Number(p.numero)})">Ajustar valor</button></div></div>`;
+      }).join('');
+      const hist=(v.recebimentos||[]).slice().reverse().map(pg=>`<li>${dataVan(pg.data)} — <strong>${moedaVan(pg.valor)}</strong> <small>(${escaparHtmlVan(pg.origem||'recebimento')})</small></li>`).join('')||'<li>Nenhum pagamento registrado.</li>';
+      return `<div class="cliente-recibo-van"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><strong>Venda ${escaparHtmlVan(v.produtoNome||'Produto')}</strong><div class="cliente-card-sub-van">${dataVan(v.data)} · ${v.origemOrcamento?'Originada do orçamento '+escaparHtmlVan(v.origemOrcamentoNumero||''): 'Gestão de Vendas'}</div></div><span class="cliente-status-van ${pendente>0.005?'pendente':'quitado'}">${pendente>0.005?(recebido>0?'PARCIAL':'PENDENTE'):'QUITADO'}</span></div><div class="cliente-hover-grid-van"><div><small>Total da venda</small><strong>${moedaVan(total)}</strong></div><div><small>Recebido</small><strong style="color:var(--success)">${moedaVan(recebido)}</strong></div><div><small>Saldo</small><strong style="color:${pendente>0.005?'var(--danger)':'var(--success)'}">${moedaVan(pendente)}</strong></div><div><small>Parcelas</small><strong>${n||'Não configuradas'}</strong></div></div><div class="cliente-progresso-van"><span style="width:${total>0?Math.min(100,recebido/total*100):0}%"></span></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><button class="btn-primary" onclick="configurarParcelasVendaClienteVan('${escaparHtmlVan(v.id)}')">${n?'Alterar quantidade de parcelas':'Configurar parcelas'}</button><button class="btn-secondary" onclick="registrarPagamentoVenda('${escaparHtmlVan(v.id)}')">＋ Registrar recebimento</button>${v.saldoRestante<=0.005&&v.clienteId?'<span class="status-pill-van" style="background:#dcfce7;color:#166534">Quitada</span>':''}</div>${n?`<strong style="font-size:12px">Plano de pagamento — edite os valores ou marque quando receber</strong>${linhas}`:'<div class="cliente-card-sub-van">Configure a quantidade de parcelas para iniciar o acompanhamento financeiro.</div>'}<details style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">Histórico de recebimentos</summary><ul>${hist}</ul></details></div>`;
+    }).join('');
+    const recibosLegados=recibos.filter(r=>!(r.vendaId||Array.isArray(r.vendaIds)&&r.vendaIds.length));
+    const cardsLegados=recibosLegados.map(r=>{
+      const total=Number(r.total)||0;const recebido=Math.min(total,Math.max(0,Number(r.recebido??(total-Number(r.pendente||0)))||0));const pendente=Math.max(0,total-recebido);const parcelas=Array.isArray(r.parcelamento?.parcelas)?r.parcelamento.parcelas:[];
+      const linhas=parcelas.map(p=>{const pago=Number(p.pago)||0;const completa=pago>=Number(p.valor||0)-0.005;return `<div class="cliente-parcela-linha-van"><div><label class="cliente-parcela-check-van"><input type="checkbox" ${completa?'checked':''} onchange="alternarParcelaAvulsaReciboClienteVan('${escaparHtmlVan(r.id)}',${Number(p.numero)},this.checked)"><span>${Number(p.numero)}ª parcela</span></label></div><div style="text-align:right"><strong>${moedaVan(p.valor)}</strong><small style="display:block">${completa?'Paga':pago>0?'Parcial':'Pendente'}</small></div></div>`;}).join('');
+      return `<div class="cliente-recibo-van"><strong>Recibo legado ${escaparHtmlVan(r.numero||r.sequencia||'')}</strong><div class="cliente-card-sub-van">${dataVan(r.data)} · ${escaparHtmlVan(r.formaPagamento||'Forma não informada')}</div><div class="cliente-hover-grid-van"><div><small>Total</small><strong>${moedaVan(total)}</strong></div><div><small>Recebido</small><strong>${moedaVan(recebido)}</strong></div><div><small>Pendente</small><strong>${moedaVan(pendente)}</strong></div></div>${linhas}</div>`;
     }).join('');
     document.getElementById('tituloFinanceiroClienteVan').textContent='Financeiro — '+c.nome;
-    document.getElementById('conteudoFinanceiroClienteVan').innerHTML=`<div class="metrics-grid"><div class="metric-card"><span>Total dos recibos</span><h3>${moedaVan(resumo.total)}</h3></div><div class="metric-card"><span>Total recebido</span><h3 style="color:var(--success)">${moedaVan(resumo.recebido)}</h3></div><div class="metric-card"><span>Saldo pendente</span><h3 style="color:${resumo.pendente>0.005?'var(--danger)':'var(--success)'}">${moedaVan(resumo.pendente)}</h3></div></div><div class="cliente-progresso-van"><span style="width:${pct}%"></span></div><div style="display:flex;justify-content:space-between;color:var(--text-muted);font-size:11px;margin-bottom:12px"><span>${pct.toFixed(0)}% recebido</span><span>${resumo.parcelasPendentes} parcela(s) pendente(s)</span></div><h3>Recibos e produtos</h3>${cards||'<div class="clientes-vazio-van" style="padding:22px;text-align:center;color:var(--text-muted)">Este cliente ainda não possui recibos emitidos.</div>'}`;
+    document.getElementById('conteudoFinanceiroClienteVan').innerHTML=`<div class="metrics-grid"><div class="metric-card"><span>Total das vendas</span><h3>${moedaVan(totalVendas)}</h3></div><div class="metric-card"><span>Total recebido nas vendas</span><h3 style="color:var(--success)">${moedaVan(recebidoVendas)}</h3></div><div class="metric-card"><span>Saldo pendente nas vendas</span><h3 style="color:${pendenteVendas>0.005?'var(--danger)':'var(--success)'}">${moedaVan(pendenteVendas)}</h3></div></div><div class="cliente-progresso-van"><span style="width:${pct}%"></span></div><div style="display:flex;justify-content:space-between;color:var(--text-muted);font-size:11px;margin-bottom:12px"><span>${pct.toFixed(0)}% recebido nas vendas</span><span>${vendas.length} venda(s) vinculada(s)</span></div><h3>Vendas e planos de pagamento</h3>${cardsVendas||'<div class="clientes-vazio-van" style="padding:18px;text-align:center;color:var(--text-muted)">Este cliente ainda não possui vendas vinculadas.</div>'}${cardsLegados?'<h3 style="margin-top:20px">Recibos antigos sem venda vinculada</h3>'+cardsLegados:''}`;
     modal.classList.add('active');
   }
   function alternarParcelaReciboClienteVan(reciboId,numero,marcada){
@@ -4931,8 +5064,10 @@
       normalizarRecebimentosPorParcelaVan(v);v.recebimentos=Array.isArray(v.recebimentos)?v.recebimentos:[];
       const pagos=v.recebimentos.filter(x=>Number(x.parcelaNumero)===Number(numero));const recebido=moedaNumeroVan(pagos.reduce((a,x)=>a+(Number(x.valor)||0),0));
       if(marcada){const falta=Math.max(0,moedaNumeroVan(Number(p.valor)-recebido));if(falta>0.005)v.recebimentos.push({id:'pg_'+Date.now()+'_'+Math.random().toString(36).slice(2,7),valor:falta,data:agora,origem:'checkbox_parcela_recibo_'+numero,parcelaNumero:Number(numero),usuario:vanmathiUsuario?.uid||''});}
-      else{v.recebimentos=v.recebimentos.filter(x=>Number(x.parcelaNumero)!==Number(numero));}
-      reconciliarParcelasComRecebimentos(v);atualizarResumoFinanceiroVenda(v);sincronizarRecibosDaVenda(v);alteradas++;
+      else{
+        if(recebido>0.005){alert('Esta parcela já possui recebimentos registrados. Para preservar o histórico financeiro, não é possível apagar esses pagamentos pelo checkbox.');continue;}
+      }
+      reconciliarParcelasComRecebimentos(v);atualizarResumoFinanceiroVenda(v);if(v.saldoRestante<=0.005&&v.clienteId)criarReciboVinculadoDaVenda(v);sincronizarRecibosDaVenda(v);alteradas++;
     }
     if(!alteradas)return;salvarTudoLocal(true);salvarPacoteComercialVanSemDisparar();renderizarVendas();renderizarClientes();renderizarRecibos();atualizarRelatorios();atualizarTotaisRecibo();mostrarToast(marcada?'Parcela do recibo marcada como paga em todos os produtos.':'Pagamento da parcela do recibo revertido em todos os produtos.');
   }
