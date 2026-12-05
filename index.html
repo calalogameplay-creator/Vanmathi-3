@@ -698,11 +698,11 @@
             <span style="font-size: 11px; text-transform: uppercase; color: var(--primary); font-weight: 600; display: block; margin-bottom: 8px;">⚡ Custos Operacionais & Insumos</span>
             <div class="form-row">
               <div class="form-group"><label>Custo Energia / hora (R$)</label><input type="number" id="configCustoEnergiaHora" value="0.20" step="0.01" oninput="calcularPreco()"></div>
-              <div class="form-group"><label>Embalagem Padrão (R$)</label><input type="number" id="calcEmbalagem" value="3.50" step="0.10" oninput="calcularPreco()"></div>
+              <div class="form-group"><label>Embalagens (estoque)</label><div id="calcListaEmbalagens"></div><button type="button" class="btn-secondary" style="margin-top:6px" onclick="adicionarItemCalculadoraVan('embalagem')">＋ Adicionar embalagem</button><small style="color:var(--text-muted)">Opções carregadas dos insumos classificados como Embalagem. Cada seleção representa uma unidade.</small></div>
             </div>
             <div class="form-row">
               <div class="form-group"><label>Frete / Logística (R$)</label><input type="number" id="calcFrete" value="0.00" step="0.50" oninput="calcularPreco()"></div>
-              <div class="form-group"><label>Acessórios / Componentes (R$)</label><input type="number" id="calcAcessorios" value="0.00" min="0" step="0.01" oninput="calcularPreco()"></div>
+              <div class="form-group"><label>Acessórios / Componentes (estoque)</label><div id="calcListaAcessorios"></div><button type="button" class="btn-secondary" style="margin-top:6px" onclick="adicionarItemCalculadoraVan('acessorio')">＋ Adicionar acessório/componente</button><small style="color:var(--text-muted)">Opções carregadas dos insumos classificados como Acessório / Componente. Cada seleção representa uma unidade.</small></div>
             </div>
             <div id="blocoValorPinturaCalculadora" class="form-row" style="display:none;">
               <div class="form-group"><label>Valor da Pintura (R$)</label><input type="number" id="calcValorPintura" value="0.00" min="0" step="0.01" oninput="calcularPreco()"></div>
@@ -3048,15 +3048,50 @@
     if (atual) sel.value = atual;
   }
 
+  // Integração da calculadora com Insumos: os selects sempre consultam o cadastro atual
+  // e usam o custo médio ponderado registrado no estoque.
+  function custoMedioInsumoVan(item){const q=Number(item?.qtdComprada)||0;return q>0?(Number(item.valorTotal)||0)/q:0;}
+  function obterSelecoesInsumosCalculadoraVan(tipo){
+    const id=tipo==='embalagem'?'calcListaEmbalagens':'calcListaAcessorios';
+    const box=document.getElementById(id);if(!box)return [];
+    return Array.from(box.querySelectorAll('select[data-insumo-calc]')).map(sel=>String(sel.value||'')).filter(Boolean).map(itemId=>{
+      const item=listaInsumos.find(i=>String(i.id)===itemId);return item?{itemId:item.id,nome:item.nome,custoUnitario:custoMedioInsumoVan(item)}:null;
+    }).filter(Boolean);
+  }
+  function renderizarSelecoesInsumosCalculadoraVan(tipo,selecoes=[]){
+    const id=tipo==='embalagem'?'calcListaEmbalagens':'calcListaAcessorios',box=document.getElementById(id);if(!box)return;
+    const itens=listaInsumos.filter(i=>i.tipoProduto===tipo);
+    const lista=Array.isArray(selecoes)?selecoes:[];
+    box.innerHTML='';
+    const valores=lista.length?lista:[null];
+    valores.forEach(sel=>{
+      const row=document.createElement('div');row.style.cssText='display:flex;gap:6px;margin:5px 0;align-items:center';
+      const select=document.createElement('select');select.dataset.insumoCalc='1';select.style.flex='1';
+      select.innerHTML='<option value="">Selecione um item do estoque</option>'+itens.map(i=>`<option value="${String(i.id).replace(/"/g,'&quot;')}">${escaparHtmlVan(i.nome)} — ${moedaVan(custoMedioInsumoVan(i))}/un · estoque ${Number(i.qtd)||0}</option>`).join('');
+      if(sel?.itemId!=null)select.value=String(sel.itemId);
+      select.addEventListener('change',calcularPreco);
+      const remover=document.createElement('button');remover.type='button';remover.className='btn-danger';remover.textContent='×';remover.title='Remover seleção';remover.onclick=()=>{row.remove();if(!box.querySelector('select'))renderizarSelecoesInsumosCalculadoraVan(tipo,[]);calcularPreco();};
+      row.append(select,remover);box.appendChild(row);
+    });
+  }
+  function adicionarItemCalculadoraVan(tipo){
+    const id=tipo==='embalagem'?'calcListaEmbalagens':'calcListaAcessorios';const box=document.getElementById(id);if(!box)return;
+    const atuais=obterSelecoesInsumosCalculadoraVan(tipo).map(x=>({itemId:x.itemId}));atuais.push(null);
+    renderizarSelecoesInsumosCalculadoraVan(tipo,atuais);calcularPreco();
+  }
+  function atualizarOpcoesInsumosCalculadoraVan(){
+    ['embalagem','acessorio'].forEach(tipo=>{const id=tipo==='embalagem'?'calcListaEmbalagens':'calcListaAcessorios';const box=document.getElementById(id);if(!box)return;const atuais=Array.from(box.querySelectorAll('select[data-insumo-calc]')).map(x=>({itemId:x.value}));renderizarSelecoesInsumosCalculadoraVan(tipo,atuais.length?atuais:[]);});
+  }
+  function custoInsumosCalculadoraVan(tipo){return obterSelecoesInsumosCalculadoraVan(tipo).reduce((s,x)=>s+(Number(x.custoUnitario)||0),0);}
   function obterDadosFinanceirosCalculadora() {
     const gramas = parseFloat(document.getElementById('calcGramas').value) || 0;
     const horas = parseFloat(document.getElementById('calcHoras').value) || 0;
     const minutos = parseFloat(document.getElementById('calcMinutos').value) || 0;
     const totalHoras = horas + (minutos / 60);
     const custoEnergiaHora = parseFloat(document.getElementById('configCustoEnergiaHora').value) || 0;
-    const embalagem = parseFloat(document.getElementById('calcEmbalagem').value) || 0;
+    const embalagem = (document.getElementById('calcListaEmbalagens') ? custoInsumosCalculadoraVan('embalagem') : (parseFloat(document.getElementById('calcEmbalagem')?.value) || 0)) + (window.__vanLegacyEmbalagemCalc || 0);
     const frete = parseFloat(document.getElementById('calcFrete').value) || 0;
-    const acessorios = parseFloat(document.getElementById('calcAcessorios').value) || 0;
+    const acessorios = (document.getElementById('calcListaAcessorios') ? custoInsumosCalculadoraVan('acessorio') : (parseFloat(document.getElementById('calcAcessorios')?.value) || 0)) + (window.__vanLegacyAcessoriosCalc || 0);
     const precisaPintura = document.getElementById('calcPrecisaPintura')?.value === 'sim';
     const valorPintura = precisaPintura ? (parseFloat(document.getElementById('calcValorPintura')?.value) || 0) : 0;
     const taxaMkt = parseFloat(document.getElementById('calcTaxa').value) || 0;
@@ -3076,7 +3111,7 @@
     const sub = ct + (ct * (margem / 100));
     const precoVenda = (1 - (taxaMkt / 100)) > 0 ? sub / (1 - (taxaMkt / 100)) : sub;
     const lucro = precoVenda - ct - (precoVenda * (taxaMkt / 100));
-    return { valor, custoOperacional, custoOperacionalTotal: ct, precoVenda, lucro, taxaMkt, totalHoras, acessorios, precisaPintura, valorPintura };
+    return { valor, custoOperacional, custoOperacionalTotal: ct, precoVenda, lucro, taxaMkt, totalHoras, embalagem, acessorios, precisaPintura, valorPintura };
   }
 
   function calcularPreco() {
@@ -3085,9 +3120,9 @@
     const horas = parseFloat(document.getElementById('calcHoras').value) || 0;
     const minutos = parseFloat(document.getElementById('calcMinutos').value) || 0;
     const custoEnergiaHora = parseFloat(document.getElementById('configCustoEnergiaHora').value) || 0;
-    const embalagem = parseFloat(document.getElementById('calcEmbalagem').value) || 0;
+    const embalagem = (document.getElementById('calcListaEmbalagens') ? custoInsumosCalculadoraVan('embalagem') : (parseFloat(document.getElementById('calcEmbalagem')?.value) || 0)) + (window.__vanLegacyEmbalagemCalc || 0);
     const frete = parseFloat(document.getElementById('calcFrete').value) || 0;
-    const acessorios = parseFloat(document.getElementById('calcAcessorios').value) || 0;
+    const acessorios = (document.getElementById('calcListaAcessorios') ? custoInsumosCalculadoraVan('acessorio') : (parseFloat(document.getElementById('calcAcessorios')?.value) || 0)) + (window.__vanLegacyAcessoriosCalc || 0);
 
     const totalHoras = dados.totalHoras;
     const cf = dados.valor;
@@ -3123,9 +3158,10 @@
     const horas = document.getElementById('calcHoras').value;
     const minutos = document.getElementById('calcMinutos').value;
     const custoEnergiaHora = document.getElementById('configCustoEnergiaHora').value;
-    const embalagem = document.getElementById('calcEmbalagem').value;
+    const dadosFinanceiros = obterDadosFinanceirosCalculadora();
+    const embalagem = dadosFinanceiros.embalagem;
     const frete = document.getElementById('calcFrete').value;
-    const acessorios = document.getElementById('calcAcessorios').value;
+    const acessorios = dadosFinanceiros.acessorios;
     const margem = document.getElementById('calcMargem').value;
     const precisaPintura = document.getElementById('calcPrecisaPintura')?.value === 'sim';
     const pintorSelect = document.getElementById('calcPintor');
@@ -3133,7 +3169,6 @@
     const pintorOption = precisaPintura && pintorSelect ? pintorSelect.options[pintorSelect.selectedIndex] : null;
     const pintorNome = precisaPintura ? (pintorOption?.textContent || '') : '';
     const pintorEmail = precisaPintura ? (pintorOption?.dataset?.email || '') : '';
-    const dadosFinanceiros = obterDadosFinanceirosCalculadora();
     const formatarMoeda = valor => `R$ ${valor.toFixed(2).replace('.', ',')}`;
 
     if(!nome) { alert('Insira o nome do produto.'); return; }
@@ -3143,6 +3178,8 @@
       materialId,
       materialNome,
       composicaoMateriais,
+      composicaoEmbalagens: obterSelecoesInsumosCalculadoraVan('embalagem'),
+      composicaoAcessorios: obterSelecoesInsumosCalculadoraVan('acessorio'),
       gramas,
       horas,
       minutos,
@@ -3183,6 +3220,8 @@
       mostrarToast('Produto salvo com sucesso!');
     }
 
+    window.__vanLegacyEmbalagemCalc = 0;
+    window.__vanLegacyAcessoriosCalc = 0;
     salvarTudoLocal();
     renderizarProdutosSalvos();
     renderizarVendas();
@@ -3214,9 +3253,11 @@
     document.getElementById('calcHoras').value = p.horas || 0;
     document.getElementById('calcMinutos').value = p.minutos || 0;
     document.getElementById('configCustoEnergiaHora').value = p.custoEnergiaHora || '0.20';
-    document.getElementById('calcEmbalagem').value = p.embalagem || '3.50';
+    window.__vanLegacyEmbalagemCalc = (Array.isArray(p.composicaoEmbalagens) && p.composicaoEmbalagens.length) ? 0 : (Number(p.embalagem)||0);
+    renderizarSelecoesInsumosCalculadoraVan('embalagem', p.composicaoEmbalagens || []);
     document.getElementById('calcFrete').value = p.frete || '0.00';
-    document.getElementById('calcAcessorios').value = p.acessorios || '0.00';
+    window.__vanLegacyAcessoriosCalc = (Array.isArray(p.composicaoAcessorios) && p.composicaoAcessorios.length) ? 0 : (Number(p.acessorios)||0);
+    renderizarSelecoesInsumosCalculadoraVan('acessorio', p.composicaoAcessorios || []);
 
     // Restaura exatamente todos os materiais e respectivas gramagens
     // que foram salvos no produto. Produtos antigos continuam usando
@@ -4363,7 +4404,8 @@
   }
   function abaEstoque(k){document.querySelectorAll('#barraAbasEstoque .est-tab').forEach(b=>b.classList.toggle('active',b.dataset.k===k));document.querySelectorAll('#secao-estoque .est-pane').forEach(d=>d.classList.toggle('active',d.id==='estq-'+k));renderTudoEstoque();}
   function renderTudoEstoque(){
-    const E=escaparHtmlVan;if(!document.getElementById('estq-ins'))return;
+    const E=escaparHtmlVan;
+    try{atualizarOpcoesInsumosCalculadoraVan();}catch(e){console.warn('Atualização dos insumos da calculadora:',e);}if(!document.getElementById('estq-ins'))return;
     try{if(sincronizarHistoricoMateriais())salvarTudoLocal(false);}catch(e){console.warn('Histórico:',e);}
     document.getElementById('estq-ins').innerHTML=`<div class="table-toolbar"><span class="badge-count">${listaInsumos.length} item(ns)</span><button class="btn-primary" onclick="abrirCompra('ins',null)">＋ Novo insumo / compra</button></div>`+estTabela(['Item','Tipo','Em estoque','Custo médio unit.','Mínimo','Ações'],listaInsumos.map(i=>`<tr><td><strong>${E(i.nome)}</strong></td><td>${({embalagem:'Embalagem',acessorio:'Acessório / Componente',outros:'Outros insumos'}[i.tipoProduto]||'Não classificado')}</td><td>${Number(i.qtd||0)} ${E(i.un)}</td><td>${moedaVan(i.qtdComprada>0?(Number(i.valorTotal)||0)/Number(i.qtdComprada):0)}</td><td>${i.min||0}</td><td style="display:flex;gap:6px"><button class="btn-secondary" onclick="abrirCompra('ins',${i.id})" title="Registrar compra">＋</button><button class="btn-secondary" onclick="baixaItemEstoque('ins',${i.id})" title="Dar baixa (uso)">−</button><button class="btn-secondary" onclick="editarItemEstoque('ins',${i.id})" title="Editar">✏️</button><button class="btn-danger" onclick="excluirItemEstoque('ins',${i.id})">🗑️</button></td></tr>`).join(''),'Nenhum insumo cadastrado (tinta, pincel, chaveiro, cadeado, embalagem...).');
     document.getElementById('estq-fer').innerHTML=`<div class="table-toolbar"><span class="badge-count">${listaFerramentas.length} item(ns) · ${moedaVan(listaFerramentas.reduce((s,i)=>s+i.valorTotal,0))} investidos</span><button class="btn-primary" onclick="abrirCompra('fer',null)">＋ Nova ferramenta / equipamento</button></div>`+estTabela(['Item','Qtd','Valor investido','Última compra','Vida útil (meses)','Ações'],listaFerramentas.map(i=>`<tr><td><strong>${E(i.nome)}</strong></td><td>${i.qtd}</td><td>${moedaVan(i.valorTotal)}</td><td>${dataVan(i.data)}</td><td>${i.vida||'—'}</td><td style="display:flex;gap:6px"><button class="btn-secondary" onclick="abrirCompra('fer',${i.id})">＋</button><button class="btn-secondary" onclick="editarItemEstoque('fer',${i.id})" title="Editar">✏️</button><button class="btn-danger" onclick="excluirItemEstoque('fer',${i.id})">🗑️</button></td></tr>`).join(''),'Nenhuma ferramenta ou equipamento cadastrado (alicate, peças, impressora...).');
