@@ -2092,6 +2092,31 @@
     mostrarToast("Venda removida e estoque recalculado!");
   }
 
+  // Exclusão assistida de registros avulsos antigos que foram gravados indevidamente
+  // como vendas independentes. Não remove o orçamento nem o produto principal.
+  async function excluirItemAvulsoLegadoVan(id){
+    if(!podeGerirFinanceiroVan())return;
+    const venda=listaVendas.find(v=>String(v.id)===String(id));
+    if(!venda)return;
+    const identificada=!venda.produtoId&&(venda.loja==='Item do orçamento'||venda.tipoRegistro==='item_avulso_orcamento');
+    if(!identificada){alert('Este registro não foi identificado como item avulso legado. Nenhum dado foi alterado.');return;}
+    const recibosVinculados=listaRecibos.filter(r=>String(r.vendaId||'')===String(id)||(Array.isArray(r.vendaIds)&&r.vendaIds.some(x=>String(x)===String(id))));
+    const detalhe=`\n\nRegistro: ${venda.produtoNome||'Item avulso'}\nValor: ${moedaVan(Number(venda.total)||0)}${recibosVinculados.length?'\nTambém será(ão) desvinculado(s) '+recibosVinculados.length+' recibo(s).':''}`;
+    if(!confirm('Excluir definitivamente este registro avulso antigo da Gestão de Vendas?'+detalhe+'\n\nA venda principal e o orçamento serão mantidos.'))return;
+    try{
+      listaVendas=listaVendas.filter(v=>String(v.id)!==String(id));
+      // Remove somente a referência deste ID nos orçamentos, sem apagar o orçamento.
+      listaOrcamentos.forEach(o=>{if(Array.isArray(o.vendaIdsGeradas))o.vendaIdsGeradas=o.vendaIdsGeradas.filter(x=>String(x)!==String(id));});
+      // Mantém recibos históricos, removendo apenas a associação com o registro excluído.
+      listaRecibos.forEach(r=>{if(String(r.vendaId||'')===String(id))r.vendaId=null;if(Array.isArray(r.vendaIds))r.vendaIds=r.vendaIds.filter(x=>String(x)!==String(id));});
+      salvarTudoLocal(true);
+      salvarPacoteComercialVanSemDisparar();
+      renderizarVendas();renderizarRecibos();renderizarClientes();filtrarTabela();atualizarFiltroAnosDinamico();atualizarRelatorios();
+      await excluirTarefaPintura(id);
+      mostrarToast('Registro avulso removido da Gestão de Vendas.');
+    }catch(e){console.error('Erro ao remover item avulso legado:',e);alert('Não foi possível remover o registro. Verifique a conexão e tente novamente.\n\n'+(e.message||e));}
+  }
+
   function ocultarPainelNotificacoesPush(){
     const b=document.getElementById('btnAtivarNotificacoesPush');
     const s=document.getElementById('statusNotificacoesPush');
@@ -2790,10 +2815,8 @@
           <td><button class="btn-secondary" style="padding:5px 8px;font-size:11px;white-space:nowrap" onclick="abrirModalParcelasVenda(${v.id})">${Number(v.parcelasPagas)||0}/${Number(v.parcelamento?.quantidade ?? v.parcelasTotal ?? 0)} pagas</button><div style="font-size:10px;color:var(--text-muted);margin-top:3px">Saldo ${moedaVan(v.saldoRestante ?? (Number(v.total)||0))}</div></td>
           <td><span style="color: ${cor}; background: rgba(255,255,255,0.05); padding: 4px 8px; border-radius: 6px; font-size: 11px;">${v.status}</span></td>
           <td><span style="font-weight:600;color:${(obterTarefaPinturaGestao(v)?.statusPintura || v.statusPintura) === 'Concluído' ? 'var(--success)' : ((obterTarefaPinturaGestao(v)?.statusPintura || v.statusPintura) === 'Parado' ? 'var(--danger)' : ((obterTarefaPinturaGestao(v)?.statusPintura || v.statusPintura) === 'Em andamento' ? 'var(--primary)' : 'var(--warning)'))};">${(produtoSalvo ? (produtoSalvo.precisaPintura === true || produtoSalvo.precisaPintura === 'sim') : !!v.precisaPintura) ? (obterTarefaPinturaGestao(v)?.statusPintura || v.statusPintura || 'Pendente') : '—'}</span></td>
-          <td style="display: flex; gap: 6px;">
-            <button class="btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="abrirModalEditarVenda(${v.id})" title="Editar venda">✏️</button>
-            <button class="btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="gerarReciboDaVenda(${v.id})" title="Gerar recibo desta venda">🧾</button>
-            <button class="btn-danger" style="padding: 4px 8px; font-size: 11px;" onclick="excluirVenda(${v.id})" title="Excluir venda">🗑️</button>
+          <td style="display: flex; gap: 6px; flex-wrap:wrap;">
+            ${(()=>{const idSeguro=JSON.stringify(String(v.id));const avulsoLegado=!v.produtoId&&(v.loja==='Item do orçamento'||v.tipoRegistro==='item_avulso_orcamento');return avulsoLegado?`<button class="btn-danger" style="padding: 5px 8px; font-size: 11px; white-space:nowrap;" onclick='excluirItemAvulsoLegadoVan(${idSeguro})' title="Remover registro avulso criado indevidamente">🗑️ Excluir item avulso</button>`:`<button class="btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick='abrirModalEditarVenda(${idSeguro})' title="Editar venda">✏️</button><button class="btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick='gerarReciboDaVenda(${idSeguro})' title="Gerar recibo desta venda">🧾</button><button class="btn-danger" style="padding: 4px 8px; font-size: 11px;" onclick='excluirVenda(${idSeguro})' title="Excluir venda">🗑️</button>`;})()}
           </td>
         </tr>`;
     });
